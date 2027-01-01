@@ -32,9 +32,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		log.Println("Warning: Error loading .env file")
 	}
 
-	gin.SetMode(gin.DebugMode)
-	if os.Getenv("GIN_MODE") == "debug" {
-		gin.SetMode(gin.DebugMode)
+	// Gin sudah membaca GIN_MODE saat start; ini untuk nilai yang datang dari .env.
+	if os.Getenv("GIN_MODE") == "release" {
+		gin.SetMode(gin.ReleaseMode)
 	}
 
 	Router := gin.New()
@@ -45,7 +45,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	}
 	Router.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	Router.Use(joinForwardedForMiddleware())
-	Router.Use(gin.Logger())
+	Router.Use(gin.LoggerWithFormatter(formatRequestLog))
 	Router.Use(gin.Recovery())
 	Router.Use(SecurityHeadersMiddleware())
 
