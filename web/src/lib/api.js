@@ -20,6 +20,7 @@ export function errorMessage(status, data) {
   }
   if (status === 400) return 'Data tidak valid. Periksa kembali isian.'
   if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.'
+  if (status === 403) return 'Anda tidak punya akses.'
   if (status === 404) return 'Data tidak ditemukan.'
   if (status === 409) return 'Data sudah ada.'
   return 'Terjadi kesalahan di server. Coba lagi nanti.'
@@ -79,6 +80,8 @@ export function createApi({ baseUrl, session, fetch, onUnauthorized, timeZone = 
     googleLogin: () => request('GET', '/users/google/login', { auth: false, credentials: 'include' }),
     createDemo: () => request('POST', '/users/demo', { auth: false, query: zoned() }),
 
+    user: () => request('GET', '/user'),
+
     balance: () => request('GET', '/dashboard/balance'),
     summary: (range) => request('GET', '/dashboard', { query: zoned(range) }),
     expensesByCategory: (range) => list('/dashboard/expenses-by-category', zoned(range)),
@@ -93,5 +96,11 @@ export function createApi({ baseUrl, session, fetch, onUnauthorized, timeZone = 
     createCategory: (body) => request('POST', '/categories', { body }),
     updateCategory: (id, body) => request('PUT', `/categories/${id}`, { body }),
     deleteCategory: (id) => request('DELETE', `/categories/${id}`),
+
+    adminStats: () => request('GET', '/admin/stats'),
+    adminUsers: ({ page, limit, search }) =>
+      request('GET', '/admin/users', { query: { page, limit, ...(search && { search }) } }),
+    updateUserRole: (id, role) => request('PUT', `/admin/users/${id}/role`, { body: { role } }),
+    deleteUser: (id) => request('DELETE', `/admin/users/${id}`),
   }
 }

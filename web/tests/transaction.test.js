@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { categoryUpdatePayload } from '../src/lib/category.js'
-import { loadPage } from '../src/lib/pagination.js'
 import {
   categoryForType,
   categoryOptions,
@@ -103,13 +102,4 @@ test('update kategori mempertahankan icon dan jenis', () => {
     type: 'EXPENSE',
     icon_url: 'food',
   })
-})
-
-test('pagination mundur bila halaman berikutnya ternyata kosong', async () => {
-  const pages = { 1: [1, 2], 2: [] }
-  const fetchPage = async (page) => pages[page] ?? []
-
-  assert.deepEqual(await loadPage(fetchPage, 1, 2), { rows: [1, 2], page: 1, hasNext: true })
-  assert.deepEqual(await loadPage(fetchPage, 2, 2), { rows: [1, 2], page: 1, hasNext: false })
-  assert.deepEqual(await loadPage(async () => [], 1, 2), { rows: [], page: 1, hasNext: false })
 })

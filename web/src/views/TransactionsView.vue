@@ -1,230 +1,127 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { api } from '../client.js'
-import FormDialog from '../components/FormDialog.vue'
-import { formatDate, formatRupiah } from '../lib/format.js'
-import { loadPage } from '../lib/pagination.js'
-import {
-  categoryForType,
-  categoryOptions,
-  createPayload,
-  emptyForm,
-  formFromTransaction,
-  TYPES,
-  updatePayload,
-  validateForm,
-} from '../lib/transaction.js'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { api, state } from '../client.js'
+import AppIcon from '../components/AppIcon.vue'
+import EditTransactionSheet from '../components/EditTransactionSheet.vue'
+import TransactionItem from '../components/TransactionItem.vue'
+import { longDayLabel } from '../lib/format.js'
+import { loadPages } from '../lib/pagination.js'
+import { groupByDay } from '../lib/transaction.js'
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 20
+// Daftar diambil dalam potongan sebesar batas server, agar hemat request.
+const CHUNK = 100
+const FILTERS = [
+  { value: 'all', label: 'Semua', tone: '' },
+  { value: 'INCOME', label: 'Pemasukan', tone: 'is-income' },
+  { value: 'EXPENSE', label: 'Pengeluaran', tone: 'is-expense' },
+]
 
 const rows = ref([])
-const page = ref(1)
-const hasNext = ref(false)
+const limit = ref(PAGE_SIZE)
+const hasMore = ref(false)
 const categories = ref([])
+const filter = ref('all')
+const editing = ref(null)
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 const heading = ref(null)
+let latestRequest = 0
 
-// form bernilai null saat dialog tertutup; editing null berarti transaksi baru.
-const form = ref(null)
-const editing = ref(null)
-const errors = ref({})
-const saving = ref(false)
-const saveError = ref('')
+const names = computed(() => new Map(categories.value.map((c) => [c.id, c.name])))
+// Backend belum bisa menyaring per jenis, jadi saringan berlaku pada yang sudah dimuat.
+const shown = computed(() => rows.value.filter((t) => filter.value === 'all' || t.type === filter.value))
+const groups = computed(() => groupByDay(shown.value))
 
-const categoryNames = computed(() => new Map(categories.value.map((c) => [c.id, c.name])))
-const options = computed(() => categoryOptions(categories.value, form.value.type, editing.value))
-
-function categoryName(transaction) {
-  if (transaction.category_id == null) return 'Tanpa kategori'
-  return categoryNames.value.get(transaction.category_id) ?? 'Kategori sudah dihapus'
-}
-
-const label = (transaction) => transaction.description || categoryName(transaction)
-
-async function load(target = page.value) {
+async function load(wanted = limit.value) {
+  const request = ++latestRequest
   loading.value = true
   error.value = ''
   try {
     const [result, expense, income] = await Promise.all([
-      loadPage(api.transactions, target, PAGE_SIZE),
+      loadPages(api.transactions, Math.ceil(wanted / CHUNK), CHUNK),
       api.categories('EXPENSE'),
       api.categories('INCOME'),
     ])
-    rows.value = result.rows
-    page.value = result.page
-    hasNext.value = result.hasNext
+    if (request !== latestRequest) return
+    rows.value = result.rows.slice(0, wanted)
+    limit.value = wanted
+    hasMore.value = result.hasMore || result.rows.length > wanted
     categories.value = [...expense, ...income]
     loaded.value = true
   } catch (err) {
-    error.value = err.message
+    if (request === latestRequest) error.value = err.message
   } finally {
-    loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
-// Tombol halaman memakai aria-disabled agar fokus keyboard tidak hilang.
-function turn(step) {
-  if (loading.value || (step < 0 ? page.value === 1 : !hasNext.value)) return
-  load(page.value + step)
-}
-
-function open(transaction = null) {
-  editing.value = transaction
-  form.value = transaction ? formFromTransaction(transaction) : emptyForm()
-  errors.value = {}
-  saveError.value = ''
-}
-
-function close() {
-  form.value = null
-}
-
-function changeType() {
-  form.value.categoryId = categoryForType(form.value.type, editing.value)
-  errors.value = {}
-}
-
-async function save() {
-  errors.value = validateForm(form.value, editing.value)
-  if (Object.keys(errors.value).length) {
-    await nextTick()
-    document.querySelector('dialog [aria-invalid="true"]')?.focus()
-    return
-  }
-
-  saving.value = true
-  saveError.value = ''
-  try {
-    if (editing.value) {
-      const changes = updatePayload(form.value, editing.value)
-      if (Object.keys(changes).length) await api.updateTransaction(editing.value.id, changes)
-    } else {
-      await api.createTransaction(createPayload(form.value))
-    }
-    const target = editing.value ? page.value : 1
-    close()
-    await load(target)
-  } catch (err) {
-    saveError.value = err.message
-  } finally {
-    saving.value = false
-  }
-}
-
-async function remove(transaction) {
-  const detail = `${label(transaction)}, ${formatRupiah(transaction.amount)}`
-  if (!window.confirm(`Hapus transaksi "${detail}"?`)) return
-  try {
-    await api.deleteTransaction(transaction.id)
-    await load()
-    // Tombol yang tadi difokus sudah hilang.
-    heading.value?.focus()
-  } catch (err) {
-    error.value = err.message
-  }
+function loadMore() {
+  if (!loading.value) load(limit.value + PAGE_SIZE)
 }
 
 onMounted(() => load())
+watch(
+  () => state.version,
+  async () => {
+    await load()
+    // Baris yang tadi difokus bisa sudah hilang.
+    await nextTick()
+    if (document.activeElement === document.body) heading.value?.focus()
+  },
+)
 </script>
 
 <template>
-  <div class="page-header">
-    <h1 ref="heading" tabindex="-1">Transaksi</h1>
-    <button type="button" class="primary" :disabled="!loaded" @click="open()">Tambah transaksi</button>
+  <div class="page">
+    <header class="list-head fade-in">
+      <h1 ref="heading" class="page-title" tabindex="-1">Transaksi</h1>
+      <div class="segmented compact" role="group" aria-label="Saring jenis">
+        <button v-for="item in FILTERS" :key="item.value" type="button" :class="item.tone"
+          :aria-pressed="filter === item.value" @click="filter = item.value">
+          {{ item.label }}
+        </button>
+      </div>
+    </header>
+
+    <div v-if="error" class="card center-card" role="alert">
+      <p class="field-error">{{ error }}</p>
+      <button type="button" class="btn btn-secondary" @click="load()">Coba Lagi</button>
+    </div>
+
+    <div v-if="loading && !loaded" class="card center-card" role="status">
+      <span class="spinner" /><span class="visually-hidden">Memuat data...</span>
+    </div>
+
+    <template v-else-if="loaded">
+      <div v-if="!shown.length" class="card empty fade-in">
+        <span class="empty-icon"><AppIcon name="clipboard" :size="32" :stroke="1.5" /></span>
+        <p class="body-text">Tidak ada transaksi</p>
+      </div>
+
+      <div v-else class="groups slide-up">
+        <section v-for="group in groups" :key="group.day">
+          <h2 class="group-title">{{ longDayLabel(group.day) }}</h2>
+          <ul class="card group-list">
+            <li v-for="transaction in group.items" :key="transaction.id">
+              <TransactionItem as="button" :transaction="transaction" :names="names" @click="editing = transaction" />
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <p v-if="hasMore && filter !== 'all'" class="filter-note subtle small" role="status">
+        Saringan hanya mencakup transaksi yang sudah dimuat.
+      </p>
+
+      <button v-if="hasMore" type="button" class="btn btn-secondary block more" :aria-disabled="loading"
+        @click="loadMore">
+        <span v-if="loading" class="spinner small" aria-label="Memuat" />
+        <span v-else>Muat lebih banyak</span>
+      </button>
+    </template>
+
+    <EditTransactionSheet v-if="editing" :transaction="editing" :categories="categories" @close="editing = null" />
   </div>
-
-  <div v-if="error" class="error" role="alert">
-    <p>{{ error }}</p>
-    <button type="button" @click="load()">Coba lagi</button>
-  </div>
-  <p v-if="loading" class="muted" role="status">Memuat…</p>
-
-  <template v-if="loaded">
-    <p v-if="!rows.length" class="panel muted">Belum ada transaksi.</p>
-    <ul v-else class="panel list">
-      <li v-for="transaction in rows" :key="transaction.id">
-        <div class="details">
-          <span class="title">{{ label(transaction) }}</span>
-          <span class="muted small">
-            {{ formatDate(transaction.transaction_date) }} · {{ categoryName(transaction) }}
-          </span>
-        </div>
-        <span class="amount" :class="transaction.type === 'INCOME' ? 'income' : 'expense'">
-          <span class="visually-hidden">{{ transaction.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran' }}</span>
-          {{ transaction.type === 'INCOME' ? '+' : '−' }}{{ formatRupiah(transaction.amount) }}
-        </span>
-        <div class="actions">
-          <button type="button" :aria-label="`Ubah ${label(transaction)}`" @click="open(transaction)">Ubah</button>
-          <button type="button" class="danger" :aria-label="`Hapus ${label(transaction)}`" @click="remove(transaction)">
-            Hapus
-          </button>
-        </div>
-      </li>
-    </ul>
-
-    <nav class="pagination" aria-label="Halaman transaksi">
-      <button type="button" :aria-disabled="page === 1" @click="turn(-1)">Sebelumnya</button>
-      <span aria-live="polite">Halaman {{ page }}</span>
-      <button type="button" :aria-disabled="!hasNext" @click="turn(1)">Berikutnya</button>
-    </nav>
-  </template>
-
-  <FormDialog
-    v-if="form"
-    :title="editing ? 'Ubah transaksi' : 'Tambah transaksi'"
-    :busy="saving"
-    :error="saveError"
-    @close="close"
-    @submit="save"
-  >
-    <fieldset>
-      <legend>Jenis</legend>
-      <label v-for="type in TYPES" :key="type.value" class="inline">
-        <input v-model="form.type" type="radio" name="type" :value="type.value" @change="changeType" />
-        {{ type.label }}
-      </label>
-    </fieldset>
-
-    <label>
-      Jumlah (Rp)
-      <input
-        v-model="form.amount"
-        inputmode="decimal"
-        autocomplete="off"
-        :aria-invalid="Boolean(errors.amount)"
-        :aria-describedby="errors.amount ? 'amount-error' : undefined"
-      />
-    </label>
-    <p v-if="errors.amount" id="amount-error" class="field-error">{{ errors.amount }}</p>
-
-    <label>
-      Kategori
-      <select
-        v-model="form.categoryId"
-        :aria-invalid="Boolean(errors.categoryId)"
-        :aria-describedby="errors.categoryId ? 'category-error' : undefined"
-      >
-        <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
-      </select>
-    </label>
-    <p v-if="errors.categoryId" id="category-error" class="field-error">{{ errors.categoryId }}</p>
-
-    <label>
-      Tanggal
-      <input
-        v-model="form.date"
-        type="date"
-        :aria-invalid="Boolean(errors.date)"
-        :aria-describedby="errors.date ? 'date-error' : undefined"
-      />
-    </label>
-    <p v-if="errors.date" id="date-error" class="field-error">{{ errors.date }}</p>
-
-    <label>
-      Keterangan (opsional)
-      <input v-model="form.description" maxlength="500" autocomplete="off" />
-    </label>
-  </FormDialog>
 </template>

@@ -1,21 +1,23 @@
 <script setup>
-import { nextTick, onMounted, ref } from 'vue'
-import { api } from '../client.js'
-import FormDialog from '../components/FormDialog.vue'
-import { categoryUpdatePayload } from '../lib/category.js'
-import { TYPES } from '../lib/transaction.js'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { api, state } from '../client.js'
+import AppIcon from '../components/AppIcon.vue'
+import CategoryIcon from '../components/CategoryIcon.vue'
+import CategorySheet from '../components/CategorySheet.vue'
+import TypeToggle from '../components/TypeToggle.vue'
 
 const categories = ref({ EXPENSE: [], INCOME: [] })
+const tab = ref('EXPENSE')
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 const heading = ref(null)
+// undefined: dialog tertutup; null: tambah; objek: ubah.
+const form = ref(undefined)
 
-const form = ref(null)
-const editing = ref(null)
-const nameError = ref('')
-const saving = ref(false)
-const saveError = ref('')
+const visible = computed(() => categories.value[tab.value])
+const noun = computed(() => (tab.value === 'INCOME' ? 'pemasukan' : 'pengeluaran'))
+const typeLabel = computed(() => (tab.value === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'))
 
 async function load() {
   loading.value = true
@@ -31,117 +33,66 @@ async function load() {
   }
 }
 
-function open(category = null) {
-  editing.value = category
-  form.value = { name: category?.name ?? '', type: category?.type ?? 'EXPENSE' }
-  nameError.value = ''
-  saveError.value = ''
-}
-
-function close() {
-  form.value = null
-}
-
-async function save() {
-  const name = form.value.name.trim()
-  nameError.value = name ? '' : 'Isi nama kategori.'
-  if (!name) {
-    await nextTick()
-    document.querySelector('dialog [aria-invalid="true"]')?.focus()
-    return
-  }
-
-  saving.value = true
-  saveError.value = ''
-  try {
-    if (editing.value) {
-      await api.updateCategory(editing.value.id, categoryUpdatePayload(editing.value, name))
-    } else {
-      await api.createCategory({ name, type: form.value.type })
-    }
-    close()
-    await load()
-  } catch (err) {
-    // Nama kategori yang sudah dihapus tetap terpakai di server.
-    saveError.value =
-      err.status === 409
-        ? 'Nama itu sudah dipakai untuk jenis ini, termasuk oleh kategori yang pernah dihapus.'
-        : err.message
-  } finally {
-    saving.value = false
-  }
-}
-
-async function remove(category) {
-  if (!window.confirm(`Hapus kategori "${category.name}"? Transaksi lama tetap tersimpan.`)) return
-  try {
-    await api.deleteCategory(category.id)
-    await load()
-    heading.value?.focus()
-  } catch (err) {
-    error.value = err.message
-  }
+function saved() {
+  form.value = undefined
+  state.version++
 }
 
 onMounted(load)
+watch(
+  () => state.version,
+  async () => {
+    await load()
+    await nextTick()
+    if (document.activeElement === document.body) heading.value?.focus()
+  },
+)
 </script>
 
 <template>
-  <div class="page-header">
-    <h1 ref="heading" tabindex="-1">Kategori</h1>
-    <button type="button" class="primary" :disabled="!loaded" @click="open()">Tambah kategori</button>
-  </div>
+  <div class="page">
+    <header class="list-head fade-in">
+      <h1 ref="heading" class="page-title" tabindex="-1">Kategori</h1>
+      <TypeToggle v-model="tab" />
+    </header>
 
-  <div v-if="error" class="error" role="alert">
-    <p>{{ error }}</p>
-    <button type="button" @click="load">Coba lagi</button>
-  </div>
-  <p v-if="loading" class="muted" role="status">Memuat…</p>
+    <div v-if="error" class="card center-card" role="alert">
+      <p class="field-error">{{ error }}</p>
+      <button type="button" class="btn btn-secondary" @click="load">Coba Lagi</button>
+    </div>
 
-  <div v-if="loaded" class="columns">
-    <section v-for="type in TYPES" :key="type.value" class="panel">
-      <h2>{{ type.label }}</h2>
-      <p v-if="!categories[type.value].length" class="muted">Belum ada kategori.</p>
-      <ul v-else class="list">
-        <li v-for="category in categories[type.value]" :key="category.id">
-          <span class="details">{{ category.name }}</span>
-          <div class="actions">
-            <button type="button" :aria-label="`Ubah ${category.name}`" @click="open(category)">Ubah</button>
-            <button type="button" class="danger" :aria-label="`Hapus ${category.name}`" @click="remove(category)">
-              Hapus
-            </button>
-          </div>
+    <div v-if="loading && !loaded" class="card center-card" role="status">
+      <span class="spinner" /><span class="visually-hidden">Memuat data...</span>
+    </div>
+
+    <div v-else-if="loaded" class="slide-up">
+      <div v-if="!visible.length" class="card empty">
+        <span class="empty-icon"><AppIcon name="tag" :size="32" :stroke="1.5" /></span>
+        <p class="body-text">Belum ada kategori {{ noun }}</p>
+        <p class="muted small">Tambah kategori untuk mengorganisir {{ noun }}mu</p>
+      </div>
+
+      <ul v-else class="card group-list">
+        <li v-for="category in visible" :key="category.id">
+          <button type="button" class="list-item" @click="form = category">
+            <span class="badge-icon soft" :class="tab === 'INCOME' ? 'is-income' : 'is-expense'">
+              <CategoryIcon :icon="category.icon_url" :type="tab" />
+            </span>
+            <span class="item-details">
+              <span class="item-title">{{ category.name }}</span>
+              <span class="item-sub muted">{{ typeLabel }}</span>
+            </span>
+            <AppIcon name="chevron" class="muted" />
+          </button>
         </li>
       </ul>
-    </section>
+    </div>
+
+    <button type="button" class="fab" aria-label="Tambah kategori" @click="form = null">
+      <AppIcon name="plus" :size="24" />
+    </button>
+
+    <CategorySheet v-if="form !== undefined" :category="form" :default-type="tab" @close="form = undefined"
+      @saved="saved" />
   </div>
-
-  <FormDialog
-    v-if="form"
-    :title="editing ? 'Ubah kategori' : 'Tambah kategori'"
-    :busy="saving"
-    :error="saveError"
-    @close="close"
-    @submit="save"
-  >
-    <fieldset v-if="!editing">
-      <legend>Jenis</legend>
-      <label v-for="type in TYPES" :key="type.value" class="inline">
-        <input v-model="form.type" type="radio" name="type" :value="type.value" />
-        {{ type.label }}
-      </label>
-    </fieldset>
-
-    <label>
-      Nama
-      <input
-        v-model="form.name"
-        maxlength="255"
-        autocomplete="off"
-        :aria-invalid="Boolean(nameError)"
-        :aria-describedby="nameError ? 'name-error' : undefined"
-      />
-    </label>
-    <p v-if="nameError" id="name-error" class="field-error">{{ nameError }}</p>
-  </FormDialog>
 </template>

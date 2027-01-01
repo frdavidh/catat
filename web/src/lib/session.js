@@ -5,16 +5,23 @@ export const SESSION_KEY = 'catat.session'
 export const DEMO_KEY = 'catat.demo'
 export const OAUTH_KEY = 'catat.oauthPending'
 
-// jwtExpiry membaca klaim exp (dalam milidetik). Tanda tangan diverifikasi server.
-export function jwtExpiry(token) {
+// Klaim hanya dibaca untuk tampilan. Tanda tangan diverifikasi server.
+function jwtClaims(token) {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const { exp } = JSON.parse(atob(payload))
-    return Number.isFinite(exp) ? exp * 1000 : null
+    return JSON.parse(atob(payload)) ?? {}
   } catch {
-    return null
+    return {}
   }
 }
+
+// jwtExpiry membaca klaim exp (dalam milidetik).
+export function jwtExpiry(token) {
+  const { exp } = jwtClaims(token)
+  return Number.isFinite(exp) ? exp * 1000 : null
+}
+
+export const isAdminToken = (token) => String(jwtClaims(token).role).toUpperCase() === 'ADMIN'
 
 export function createSession({ storage, tabStorage, now = () => Date.now() }) {
   function stored(key) {

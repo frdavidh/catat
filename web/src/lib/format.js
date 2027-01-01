@@ -56,9 +56,10 @@ export function browserTimeZone() {
 }
 
 export const PERIODS = [
-  { value: '30d', label: '30 hari terakhir' },
-  { value: 'month', label: 'Bulan ini' },
-  { value: 'last-month', label: 'Bulan lalu' },
+  { value: '7d', short: '7H', label: '7 hari terakhir' },
+  { value: '30d', short: '30H', label: '30 hari terakhir' },
+  { value: 'month', short: 'Bulan', label: 'Bulan ini' },
+  { value: 'last-month', short: 'Bln lalu', label: 'Bulan lalu' },
 ]
 
 export function periodRange(period, now = new Date()) {
@@ -71,8 +72,12 @@ export function periodRange(period, now = new Date()) {
   if (period === 'last-month') {
     return { start: new Date(year, month - 1, 1), end: new Date(year, month, 0, 23, 59, 59, 999) }
   }
-  return { start: new Date(year, month, day - 29), end: endOfToday }
+  const days = period === '7d' ? 7 : 30
+  return { start: new Date(year, month, day - (days - 1)), end: endOfToday }
 }
+
+// Rentang yang mencakup semua transaksi, untuk total sepanjang waktu.
+export const ALL_TIME = { start_date: '1900-01-01', end_date: '9999-12-31' }
 
 // rangeQuery mengirim tanggal tanpa jam; server menghitung awal dan akhir harinya
 // menurut zona waktu pengguna.
@@ -90,4 +95,43 @@ export function fillTrend(rows, { start, end }) {
   return [...totals]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, total]) => ({ date, total }))
+}
+
+const dayMonth = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' })
+const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })
+const monthYear = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
+
+export const formatDayMonth = (value) => dayMonth.format(toDate(value))
+export const formatMonthYear = (value) => monthYear.format(toDate(value))
+
+function relativeDay(value, now) {
+  const day = toDateInput(toDate(value))
+  if (day === toDateInput(now)) return 'Hari ini'
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  return day === toDateInput(yesterday) ? 'Kemarin' : null
+}
+
+export const shortDayLabel = (value, now = new Date()) => relativeDay(value, now) ?? formatDayMonth(value)
+export const longDayLabel = (value, now = new Date()) => relativeDay(value, now) ?? weekday.format(toDate(value))
+
+export function greeting(hour) {
+  if (hour < 12) return 'Pagi'
+  if (hour < 17) return 'Siang'
+  if (hour < 20) return 'Sore'
+  return 'Malam'
+}
+
+export function compactRupiah(value) {
+  const amount = Number(value) || 0
+  if (amount >= 1000000) return `Rp${(amount / 1000000).toFixed(1)}jt`
+  if (amount >= 1000) return `Rp${(amount / 1000).toFixed(0)}rb`
+  return formatRupiah(amount)
+}
+
+// groupAmount memberi pemisah ribuan saat mengetik. Titik dianggap pemisah
+// ribuan dan koma sebagai desimal; validasinya tetap di parseAmount.
+export function groupAmount(input) {
+  const [whole, ...rest] = String(input).replace(/[^\d,]/g, '').split(',')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return rest.length ? `${grouped},${rest.join('').slice(0, 4)}` : grouped
 }

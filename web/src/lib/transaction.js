@@ -46,7 +46,11 @@ export function categoryOptions(categories, type, original) {
 
 export function validateForm(form, original) {
   const errors = {}
-  if (!parseAmount(form.amount)) errors.amount = 'Isi jumlah lebih dari 0, contoh: 50.000 atau 12.500,50.'
+  if (!parseAmount(form.amount)) {
+    errors.amount = form.amount.trim()
+      ? 'Isi jumlah lebih dari 0, contoh: 50.000 atau 12.500,50.'
+      : 'Masukkan nominal'
+  }
   if (!form.date) errors.date = 'Pilih tanggal.'
   // Tanpa kategori baru, server mempertahankan kategori dari jenis sebelumnya.
   if (original && form.type !== original.type && original.category_id != null && form.categoryId === '') {
@@ -79,4 +83,23 @@ export function updatePayload(form, original, now = new Date()) {
   if (form.date !== before.date) payload.transaction_date = toTimestamp(form.date, now)
 
   return payload
+}
+
+export function categoryName(transaction, names) {
+  if (transaction.category_id == null) return 'Tanpa Kategori'
+  return names.get(transaction.category_id) ?? 'Kategori sudah dihapus'
+}
+
+export const transactionTitle = (transaction) =>
+  transaction.description || (transaction.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran')
+
+// groupByDay mengelompokkan menurut tanggal lokal, dengan urutan daftar aslinya.
+export function groupByDay(transactions) {
+  const groups = new Map()
+  for (const transaction of transactions) {
+    const day = toDateInput(new Date(transaction.transaction_date))
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day).push(transaction)
+  }
+  return [...groups].map(([day, items]) => ({ day, items }))
 }

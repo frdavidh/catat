@@ -8,8 +8,16 @@ export const session = createSession({
   tabStorage: window.sessionStorage,
 })
 
-// state.session disalin dari penyimpanan setiap pindah halaman.
-export const state = reactive({ session: null, notice: '' })
+// state.session disalin dari penyimpanan setiap pindah halaman. version dinaikkan
+// setiap data berubah, agar halaman yang sedang tampil memuat ulang.
+export const state = reactive({
+  session: null,
+  notice: '',
+  callbackError: '',
+  user: null,
+  adding: false,
+  version: 0,
+})
 
 // Diisi di main.js, setelah router dibuat.
 export const handlers = { unauthorized() {} }
@@ -21,3 +29,27 @@ export const api = createApi({
   onUnauthorized: () => handlers.unauthorized(),
   timeZone: browserTimeZone,
 })
+
+let userToken = null
+
+// Profil diambil sekali per token.
+export async function loadUser() {
+  const token = session.token()
+  if (state.user && userToken === token) return state.user
+  const user = await api.user()
+  userToken = token
+  state.user = user
+  return user
+}
+
+export function clearUser() {
+  userToken = null
+  state.user = null
+  state.adding = false
+}
+
+export function logout() {
+  session.logout()
+  clearUser()
+  state.notice = ''
+}
