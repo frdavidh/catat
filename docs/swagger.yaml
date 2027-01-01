@@ -94,6 +94,15 @@ definitions:
       total_income:
         type: number
     type: object
+  api.demoAccountResponse:
+    properties:
+      access_token:
+        type: string
+      expires_at:
+        type: string
+      token_type:
+        type: string
+    type: object
   api.expenseByCategoryResponse:
     properties:
       category_name:
@@ -1258,6 +1267,38 @@ paths:
       summary: Update user profile
       tags:
       - User
+  /users/demo:
+    post:
+      description: Membuat akun sementara (24 jam) berisi data contoh tanpa login.
+        Hanya tersedia bila DEMO_MODE=true, selain itu 404.
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/api.demoAccountResponse'
+        "429":
+          description: Batas akun demo per IP atau rate limit tercapai
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Akun demo aktif sudah penuh
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Buat akun demo
+      tags:
+      - Authentication
   /users/google/callback:
     get:
       consumes:

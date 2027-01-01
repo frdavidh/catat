@@ -16,6 +16,10 @@ type Config struct {
 	GoogleOAuthClientSecret string        `mapstructure:"GOOGLE_OAUTH_CLIENT_SECRET"`
 	GoogleOAuthRedirectURL  string        `mapstructure:"GOOGLE_OAUTH_REDIRECT_URL"`
 	FrontendURL             string        `mapstructure:"FRONTEND_URL"`
+	// Demo mode mati secara default. Batas 0 berarti memakai nilai bawaan server.
+	DemoMode              bool `mapstructure:"DEMO_MODE"`
+	DemoMaxActiveAccounts int  `mapstructure:"DEMO_MAX_ACTIVE_ACCOUNTS"`
+	DemoMaxAccountsPerIP  int  `mapstructure:"DEMO_MAX_ACCOUNTS_PER_IP"`
 	// TrustedProxies berisi IP atau CIDR dipisah koma. Kosong berarti tidak ada.
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 }
@@ -36,6 +40,9 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.BindEnv("GOOGLE_OAUTH_CLIENT_SECRET")
 	viper.BindEnv("GOOGLE_OAUTH_REDIRECT_URL")
 	viper.BindEnv("FRONTEND_URL")
+	viper.BindEnv("DEMO_MODE")
+	viper.BindEnv("DEMO_MAX_ACTIVE_ACCOUNTS")
+	viper.BindEnv("DEMO_MAX_ACCOUNTS_PER_IP")
 	viper.BindEnv("TRUSTED_PROXIES")
 
 	err = viper.ReadInConfig()

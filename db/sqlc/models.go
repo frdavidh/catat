@@ -19,6 +19,13 @@ type Category struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type DemoAccount struct {
+	UserID    int64              `json:"user_id"`
+	ClientKey string             `json:"client_key"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
 type Transaction struct {
 	ID              int64              `json:"id"`
 	UserID          int64              `json:"user_id"`

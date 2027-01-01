@@ -1628,6 +1628,53 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/demo": {
+            "post": {
+                "description": "Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Buat akun demo",
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/api.demoAccountResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Batas akun demo per IP atau rate limit tercapai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Akun demo aktif sudah penuh",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/users/google/callback": {
             "get": {
                 "description": "Endpoint callback untuk Google OAuth, memproses autentikasi dan membuat/login user",
@@ -1833,6 +1880,20 @@ const docTemplate = `{
                 },
                 "total_income": {
                     "type": "number"
+                }
+            }
+        },
+        "api.demoAccountResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "token_type": {
+                    "type": "string"
                 }
             }
         },

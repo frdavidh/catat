@@ -101,6 +101,10 @@ func (s *Server) setupRoutes() {
 
 	s.router.GET("/users/:id", s.getUser)
 
+	if s.config.DemoMode {
+		s.router.POST("/users/demo", s.createDemoAccount)
+	}
+
 	authRoutes := s.router.Group("/").Use(authMiddleware(s.tokenMaker))
 	{
 		authRoutes.POST("/categories", s.createCategory)
@@ -143,6 +147,10 @@ func (s *Server) Start(address string) error {
 		Addr:    address,
 		Handler: s.router,
 	}
+
+	purgeCtx, stopPurge := context.WithCancel(context.Background())
+	defer stopPurge()
+	go s.runDemoPurge(purgeCtx)
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

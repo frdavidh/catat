@@ -6,17 +6,52 @@ API Go untuk pencatatan keuangan pribadi.
 
 | Env | Default | Keterangan |
 | --- | --- | --- |
+| `DEMO_MODE` | `false` | `true` mengaktifkan `POST /users/demo`. |
+| `DEMO_MAX_ACTIVE_ACCOUNTS` | `200` | Batas akun demo aktif, berlaku untuk semua replika. `0` memakai default. |
+| `DEMO_MAX_ACCOUNTS_PER_IP` | `10` | Batas akun demo per IP (IPv6 per /64) dalam 24 jam. `0` memakai default. |
 | `TRUSTED_PROXIES` | kosong | IP atau CIDR proxy, dipisah koma. Kosong berarti header IP klien diabaikan. |
 
 ## Di belakang proxy atau load balancer
 
-Rate limit dihitung per IP klien. Tanpa `TRUSTED_PROXIES`,
+Rate limit dan batas akun demo dihitung per IP klien. Tanpa `TRUSTED_PROXIES`,
 IP yang terlihat adalah IP proxy, sehingga semua pengunjung berbagi satu jatah
 (termasuk rate limit global 100 request per menit).
 
 - Isi `TRUSTED_PROXIES` dengan CIDR tempat proxy berada (untuk AWS ALB: CIDR
   subnet ALB). Jangan memakai `0.0.0.0/0`, karena klien bisa memalsukan IP.
 - Proxy harus menambahkan IP klien ke `X-Forwarded-For`. `X-Real-IP` tidak dipakai.
+
+## Mode demo
+
+Butuh migrasi `000002` (`make migrateup`).
+
+`POST /users/demo`, tanpa body dan tanpa login:
+
+```json
+{
+  "access_token": "<jwt>",
+  "token_type": "Bearer",
+  "expires_at": "2027-01-02T10:00:00Z"
+}
+```
+
+| Status | Arti |
+| --- | --- |
+| `201` | Akun dibuat. |
+| `404` | Mode demo mati. |
+| `429` | Batas akun demo per IP, atau rate limit global. |
+| `503` | Akun demo aktif sudah penuh. |
+| `500` | Gagal membuat akun. |
+
+Error berbentuk `{"error": "..."}`.
+
+- Setiap panggilan membuat akun baru. Simpan token di sisi klien dan pakai ulang
+  sampai `expires_at`.
+- Akun berisi kategori default dan transaksi contoh sekitar 60 hari terakhir,
+  selalu ber-role `USER`.
+- Akun kedaluwarsa setelah 24 jam, lalu dihapus beserta kategori dan
+  transaksinya (pengecekan saat server start dan tiap 10 menit). Pembersihan
+  tetap berjalan walau `DEMO_MODE` dimatikan.
 
 ## Login Google dari frontend
 

@@ -28,16 +28,24 @@ var DefaultCategories = []CategorySeed{
 }
 
 func (store *SQLStore) CreateDefaultCategories(ctx context.Context, userID int64) error {
+	_, err := createDefaultCategories(ctx, store.Queries, userID)
+	return err
+}
+
+// createDefaultCategories mengembalikan ID kategori yang dibuat, dipetakan per nama.
+func createDefaultCategories(ctx context.Context, q *Queries, userID int64) (map[string]int64, error) {
+	ids := make(map[string]int64, len(DefaultCategories))
 	for _, cat := range DefaultCategories {
-		_, err := store.CreateCategory(ctx, CreateCategoryParams{
+		category, err := q.CreateCategory(ctx, CreateCategoryParams{
 			UserID:  userID,
 			Name:    cat.Name,
 			Type:    cat.Type,
 			IconUrl: pgtype.Text{String: cat.Icon, Valid: true},
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
+		ids[cat.Name] = category.ID
 	}
-	return nil
+	return ids, nil
 }
