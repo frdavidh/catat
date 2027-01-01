@@ -42,7 +42,8 @@ Thumbs.db
 
 # Local development
 /tmp
-/web
+web/node_modules/
+web/dist/
 
 # AWS/sensitive files
 iam-policy.json

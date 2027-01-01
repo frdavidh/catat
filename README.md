@@ -61,3 +61,31 @@ Error berbentuk `{"error": "..."}`.
 - Setelah login, browser diarahkan ke
   `FRONTEND_URL/auth/callback#access_token=<jwt>` (di URL fragment).
 - Bila gagal: `FRONTEND_URL/auth/callback?error=<pesan>`.
+
+## Frontend (`web/`)
+
+Vue 3 + Vite. Butuh Node `^20.19.0` atau `>=22.12.0`.
+
+```sh
+cd web && npm install
+make dev            # dari root: http://localhost:5173
+cd web && npm test  # tes logika
+cd web && npm run build
+```
+
+API dijalankan terpisah (`make server`) dengan `SERVER_ADDRESS=localhost:3000`,
+`FRONTEND_URL=http://localhost:5173`, dan bila perlu `DEMO_MODE=true`. Buka
+keduanya lewat `localhost`, jangan dicampur dengan `127.0.0.1`, karena cookie
+login Google dan CORS bergantung pada nama host.
+
+| Env (saat build) | Default | Keterangan |
+| --- | --- | --- |
+| `VITE_API_URL` | `http://localhost:3000` | Alamat API. Wajib diisi untuk build produksi. |
+
+### Hosting
+
+- Frontend harus **same-site** dengan API (misalnya `catat.franklidavidh.id`
+  untuk API di `api.franklidavidh.id`), dan alamatnya sama dengan `FRONTEND_URL`.
+- Router memakai history mode: path tanpa file (`/transaksi`,
+  `/auth/callback`) harus dilayani `index.html`.
+- `index.html` jangan di-cache lama; isi `assets/` aman di-cache permanen.

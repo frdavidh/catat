@@ -22,6 +22,9 @@ LICENSE
 *_test.go
 db/mock/
 
+# Frontend (di-deploy terpisah, tidak ikut image API)
+web/
+
 # Development files
 .air.toml
 tmp/

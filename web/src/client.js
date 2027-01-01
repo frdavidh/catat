@@ -1,0 +1,21 @@
+import { reactive } from 'vue'
+import { createApi } from './lib/api.js'
+import { createSession } from './lib/session.js'
+
+export const session = createSession({
+  storage: window.localStorage,
+  tabStorage: window.sessionStorage,
+})
+
+// state.session disalin dari penyimpanan setiap pindah halaman.
+export const state = reactive({ session: null, notice: '' })
+
+// Diisi di main.js, setelah router dibuat.
+export const handlers = { unauthorized() {} }
+
+export const api = createApi({
+  baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:3000',
+  session,
+  fetch: (...args) => window.fetch(...args),
+  onUnauthorized: () => handlers.unauthorized(),
+})
