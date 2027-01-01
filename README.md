@@ -2,6 +2,10 @@
 
 API Go untuk pencatatan keuangan pribadi.
 
+Deploy ke VPS (Docker Compose dan Nginx): [docs/deployment-vps.md](docs/deployment-vps.md).
+Workflow EKS di `.github/workflows/deploy.yml` sudah tidak jalan otomatis;
+folder `eks/` disimpan sebagai arsip.
+
 ## Environment variable tambahan
 
 | Env | Default | Keterangan |
@@ -17,9 +21,11 @@ Rate limit dan batas akun demo dihitung per IP klien. Tanpa `TRUSTED_PROXIES`,
 IP yang terlihat adalah IP proxy, sehingga semua pengunjung berbagi satu jatah
 (termasuk rate limit global 100 request per menit).
 
-- Isi `TRUSTED_PROXIES` dengan CIDR tempat proxy berada (untuk AWS ALB: CIDR
-  subnet ALB). Jangan memakai `0.0.0.0/0`, karena klien bisa memalsukan IP.
-- Proxy harus menambahkan IP klien ke `X-Forwarded-For`. `X-Real-IP` tidak dipakai.
+- Isi `TRUSTED_PROXIES` dengan alamat proxy sebagaimana terlihat oleh API.
+  Jangan memakai `0.0.0.0/0`, karena klien bisa memalsukan IP.
+- Proxy harus menaruh IP klien di `X-Forwarded-For`. `X-Real-IP` tidak dipakai.
+- Di susunan produksi (`docker-compose.prod.yml`) nilainya sudah diatur ke
+  gateway jaringan compose.
 
 ## Zona waktu
 
@@ -100,8 +106,7 @@ login Google dan CORS bergantung pada nama host.
 
 ### Hosting
 
-- Frontend harus **same-site** dengan API (misalnya `catat.franklidavidh.id`
-  untuk API di `api.franklidavidh.id`), dan alamatnya sama dengan `FRONTEND_URL`.
-- Router memakai history mode: path tanpa file (`/transaksi`,
-  `/auth/callback`) harus dilayani `index.html`.
-- `index.html` jangan di-cache lama; isi `assets/` aman di-cache permanen.
+Di produksi, web dan API berada di satu domain: web di `/`, API di `/api`
+(Nginx membuang awalan `/api`), dan web dibangun dengan `VITE_API_URL=/api`.
+Detailnya di [docs/deployment-vps.md](docs/deployment-vps.md) dan
+`deploy/nginx/catat.conf`.
