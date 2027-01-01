@@ -193,7 +193,7 @@ func TestDemoTransactionsNeverInFuture(t *testing.T) {
 	// Tepat lewat tengah malam: jam contoh hari ini belum terjadi.
 	now := time.Date(2027, time.March, 1, 0, 30, 0, 0, time.UTC)
 
-	samples := demoTransactions(now)
+	samples := demoTransactions(now, time.UTC)
 	require.NotEmpty(t, samples)
 
 	known := map[string]string{}
@@ -205,5 +205,32 @@ func TestDemoTransactionsNeverInFuture(t *testing.T) {
 		require.Positive(t, sample.Amount)
 		require.False(t, sample.Date.After(now))
 		require.True(t, sample.Date.After(now.AddDate(0, 0, -demoHistoryDays-1)))
+	}
+}
+
+func TestDemoTransactionsUseLocalCalendar(t *testing.T) {
+	for _, zone := range []string{"Asia/Jayapura", "Asia/Jakarta"} {
+		t.Run(zone, func(t *testing.T) {
+			location, err := time.LoadLocation(zone)
+			require.NoError(t, err)
+
+			// 00.30 waktu setempat pada tanggal 1: di UTC masih bulan sebelumnya.
+			now := time.Date(2027, time.March, 1, 0, 30, 0, 0, location)
+			require.Equal(t, time.February, now.UTC().Month())
+
+			today := 0
+			for _, sample := range demoTransactions(now, location) {
+				require.False(t, sample.Date.After(now))
+				local := sample.Date.In(location)
+				if local.Month() == time.March {
+					// Entri hari ini tetap bertanggal hari ini menurut pengguna.
+					require.Equal(t, 1, local.Day())
+					today++
+					continue
+				}
+				require.Contains(t, []int{morning, noon, evening}, local.Hour())
+			}
+			require.Positive(t, today)
+		})
 	}
 }

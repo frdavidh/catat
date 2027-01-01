@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { createApi } from './lib/api.js'
+import { browserTimeZone } from './lib/format.js'
 import { createSession } from './lib/session.js'
 
 export const session = createSession({
@@ -18,4 +19,5 @@ export const api = createApi({
   session,
   fetch: (...args) => window.fetch(...args),
   onUnauthorized: () => handlers.unauthorized(),
+  timeZone: browserTimeZone,
 })

@@ -47,12 +47,20 @@ func (s *Server) demoClientKey(clientIP string) string {
 // @Description  Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404.
 // @Tags         Authentication
 // @Produce      json
+// @Param        tz   query     string  false  "Zona waktu IANA untuk tanggal data contoh (default UTC)"
 // @Success      201  {object}  demoAccountResponse
+// @Failure      400  {object}  map[string]string  "Zona waktu tidak valid"
 // @Failure      429  {object}  map[string]string  "Batas akun demo per IP atau rate limit tercapai"
 // @Failure      500  {object}  map[string]string  "Internal server error"
 // @Failure      503  {object}  map[string]string  "Akun demo aktif sudah penuh"
 // @Router       /users/demo [post]
 func (s *Server) createDemoAccount(ctx *gin.Context) {
+	location, err := userLocation(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, util.ErrorResponse(err))
+		return
+	}
+
 	now := time.Now()
 	expiresAt := now.Add(demoAccountTTL).Truncate(time.Second)
 
@@ -67,6 +75,7 @@ func (s *Server) createDemoAccount(ctx *gin.Context) {
 
 	user, err := s.store.CreateDemoAccount(ctx.Request.Context(), db.CreateDemoAccountParams{
 		ClientKey:    s.demoClientKey(ctx.ClientIP()),
+		Location:     location,
 		Now:          now,
 		ExpiresAt:    expiresAt,
 		MaxActive:    int64(maxActive),

@@ -827,14 +827,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -942,14 +948,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -1014,14 +1026,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -1638,11 +1656,28 @@ const docTemplate = `{
                     "Authentication"
                 ],
                 "summary": "Buat akun demo",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA untuk tanggal data contoh (default UTC)",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "201": {
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/api.demoAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Zona waktu tidak valid",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "429": {

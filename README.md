@@ -21,11 +21,26 @@ IP yang terlihat adalah IP proxy, sehingga semua pengunjung berbagi satu jatah
   subnet ALB). Jangan memakai `0.0.0.0/0`, karena klien bisa memalsukan IP.
 - Proxy harus menambahkan IP klien ke `X-Forwarded-For`. `X-Real-IP` tidak dipakai.
 
+## Zona waktu
+
+`GET /dashboard`, `/dashboard/expenses-by-category`, dan
+`/dashboard/daily-expense-trend` menerima `tz` berisi nama zona IANA (misalnya
+`Asia/Jayapura`). Kosong berarti `UTC`, nama tidak valid dijawab `400`.
+
+- `start_date`/`end_date` berformat `YYYY-MM-DD` berarti seluruh hari itu di zona
+  `tz`. Nilai RFC3339 dipakai apa adanya.
+- Tanpa tanggal, rentangnya 30 hari terakhir sampai akhir hari ini di zona `tz`.
+- Tren harian dikelompokkan per tanggal di zona `tz`.
+
+Image Docker memasang paket `tzdata` (binary juga membawa cadangannya). Database
+harus mengenal nama zona yang sama, jadi perbarui keduanya secara berkala.
+
 ## Mode demo
 
 Butuh migrasi `000002` (`make migrateup`).
 
-`POST /users/demo`, tanpa body dan tanpa login:
+`POST /users/demo?tz=<zona IANA>`, tanpa body dan tanpa login (`tz` opsional,
+menentukan tanggal data contoh):
 
 ```json
 {
@@ -38,6 +53,7 @@ Butuh migrasi `000002` (`make migrateup`).
 | Status | Arti |
 | --- | --- |
 | `201` | Akun dibuat. |
+| `400` | `tz` tidak valid. |
 | `404` | Mode demo mati. |
 | `429` | Batas akun demo per IP, atau rate limit global. |
 | `503` | Akun demo aktif sudah penuh. |

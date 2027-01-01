@@ -50,6 +50,7 @@ func TestGetDailyExpenseTrend(t *testing.T) {
 	endDate := pgtype.Timestamptz{Time: date3.Add(24 * time.Hour), Valid: true}
 
 	arg := GetDailyExpenseTrendParams{
+		Timezone:          "UTC",
 		UserID:            user.ID,
 		TransactionDate:   startDate,
 		TransactionDate_2: endDate,
@@ -73,6 +74,7 @@ func TestGetDailyExpenseTrendEmpty(t *testing.T) {
 	endDate := pgtype.Timestamptz{Time: now, Valid: true}
 
 	arg := GetDailyExpenseTrendParams{
+		Timezone:          "UTC",
 		UserID:            user.ID,
 		TransactionDate:   startDate,
 		TransactionDate_2: endDate,

@@ -8,8 +8,15 @@ const plainNumber = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 })
 const shortDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
+// "YYYY-MM-DD" dibaca sebagai tanggal lokal. new Date() membacanya sebagai tengah
+// malam UTC, yang di barat UTC masih hari sebelumnya.
+function toDate(value) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return parts ? new Date(parts[1], parts[2] - 1, parts[3]) : new Date(value)
+}
+
 export const formatRupiah = (value) => rupiah.format(Number(value) || 0)
-export const formatDate = (value) => shortDate.format(new Date(value))
+export const formatDate = (value) => shortDate.format(toDate(value))
 export const formatDateTime = (value) => dateTime.format(new Date(value))
 
 // amountToInput menghasilkan bentuk yang bisa dibaca kembali oleh parseAmount.
@@ -40,6 +47,14 @@ export function toTimestamp(dateInput, now = new Date()) {
   return new Date(year, month - 1, day, 12).toISOString()
 }
 
+// browserTimeZone mengembalikan nama zona IANA, atau undefined bila browser tidak
+// bisa menentukannya (server lalu memakai UTC).
+export function browserTimeZone() {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const named = zone === 'UTC' || (zone?.includes('/') && zone !== 'Etc/Unknown')
+  return named ? zone : undefined
+}
+
 export const PERIODS = [
   { value: '30d', label: '30 hari terakhir' },
   { value: 'month', label: 'Bulan ini' },
@@ -59,8 +74,12 @@ export function periodRange(period, now = new Date()) {
   return { start: new Date(year, month, day - 29), end: endOfToday }
 }
 
+// rangeQuery mengirim tanggal tanpa jam; server menghitung awal dan akhir harinya
+// menurut zona waktu pengguna.
+export const rangeQuery = ({ start, end }) => ({ start_date: toDateInput(start), end_date: toDateInput(end) })
+
 // fillTrend menambahkan hari tanpa pengeluaran supaya grafiknya berurutan.
-// Tanggal dari server yang ada di luar rentang lokal tetap ikut ditampilkan.
+// Tanggal di luar rentang (bila server terpaksa memakai UTC) tetap ditampilkan.
 export function fillTrend(rows, { start, end }) {
   const totals = new Map()
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {

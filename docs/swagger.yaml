@@ -746,13 +746,19 @@ paths:
       - application/json
       description: Mendapatkan ringkasan dashboard (total pemasukan dan pengeluaran)
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -819,13 +825,19 @@ paths:
       - application/json
       description: Mendapatkan tren pengeluaran harian
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -865,13 +877,19 @@ paths:
       - application/json
       description: Mendapatkan ringkasan pengeluaran berdasarkan kategori
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -1272,6 +1290,11 @@ paths:
     post:
       description: Membuat akun sementara (24 jam) berisi data contoh tanpa login.
         Hanya tersedia bila DEMO_MODE=true, selain itu 404.
+      parameters:
+      - description: Zona waktu IANA untuk tanggal data contoh (default UTC)
+        in: query
+        name: tz
+        type: string
       produces:
       - application/json
       responses:
@@ -1279,6 +1302,12 @@ paths:
           description: Created
           schema:
             $ref: '#/definitions/api.demoAccountResponse'
+        "400":
+          description: Zona waktu tidak valid
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "429":
           description: Batas akun demo per IP atau rate limit tercapai
           schema:

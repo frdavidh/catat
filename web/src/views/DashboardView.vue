@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../client.js'
-import { fillTrend, formatDate, formatRupiah, PERIODS, periodRange } from '../lib/format.js'
+import { fillTrend, formatDate, formatRupiah, PERIODS, periodRange, rangeQuery } from '../lib/format.js'
 
 const period = ref('30d')
 const data = ref(null)
@@ -15,7 +15,7 @@ async function load() {
   error.value = ''
 
   const range = periodRange(period.value)
-  const query = { start_date: range.start.toISOString(), end_date: range.end.toISOString() }
+  const query = rangeQuery(range)
 
   try {
     const [balance, summary, categories, trend] = await Promise.all([

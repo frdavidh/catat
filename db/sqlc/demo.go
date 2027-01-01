@@ -21,7 +21,9 @@ var (
 
 type CreateDemoAccountParams struct {
 	// ClientKey adalah identitas klien yang sudah di-hash, bukan IP mentah.
-	ClientKey    string
+	ClientKey string
+	// Location menentukan tanggal dan jam data contoh. Nil berarti UTC.
+	Location     *time.Location
 	Now          time.Time
 	ExpiresAt    time.Time
 	MaxActive    int64
@@ -85,7 +87,11 @@ func (store *SQLStore) CreateDemoAccount(ctx context.Context, arg CreateDemoAcco
 			return fmt.Errorf("create demo categories: %w", err)
 		}
 
-		for _, sample := range demoTransactions(arg.Now) {
+		location := arg.Location
+		if location == nil {
+			location = time.UTC
+		}
+		for _, sample := range demoTransactions(arg.Now, location) {
 			categoryID, ok := categoryIDs[sample.Category]
 			if !ok {
 				return fmt.Errorf("unknown demo category %q", sample.Category)
@@ -152,19 +158,27 @@ type demoTransaction struct {
 // demoHistoryDays adalah rentang transaksi contoh, sekitar dua bulan.
 const demoHistoryDays = 60
 
-// demoTransactions menyusun transaksi contoh relatif terhadap now. Polanya tetap
-// (tanpa acak) dan tidak ada yang bertanggal di masa depan.
-func demoTransactions(now time.Time) []demoTransaction {
+// Jam transaksi contoh menurut zona pengguna.
+const (
+	morning = 8
+	noon    = 12
+	evening = 18
+)
+
+// demoTransactions menyusun transaksi contoh relatif terhadap now, dengan tanggal
+// dan jam menurut location. Polanya tetap (tanpa acak) dan tidak ada yang
+// bertanggal di masa depan.
+func demoTransactions(now time.Time, location *time.Location) []demoTransaction {
 	var result []demoTransaction
+	today := now.In(location)
 
 	for daysAgo := demoHistoryDays - 1; daysAgo >= 0; daysAgo-- {
-		day := now.UTC().AddDate(0, 0, -daysAgo)
+		day := today.AddDate(0, 0, -daysAgo)
 
-		// hourUTC: 1, 5, dan 11 kira-kira pagi, siang, dan sore WIB.
-		add := func(category, txType, description string, amount int64, hourUTC int) {
-			date := time.Date(day.Year(), day.Month(), day.Day(), hourUTC, 0, 0, 0, time.UTC)
+		add := func(category, txType, description string, amount int64, hour int) {
+			date := time.Date(day.Year(), day.Month(), day.Day(), hour, 0, 0, 0, location)
 			if date.After(now) {
-				date = now.UTC()
+				date = today
 			}
 			result = append(result, demoTransaction{
 				Category:    category,
@@ -174,39 +188,39 @@ func demoTransactions(now time.Time) []demoTransaction {
 				Date:        date,
 			})
 		}
-		expense := func(category, description string, amount int64, hourUTC int) {
-			add(category, "EXPENSE", description, amount, hourUTC)
+		expense := func(category, description string, amount int64, hour int) {
+			add(category, "EXPENSE", description, amount, hour)
 		}
 		income := func(category, description string, amount int64) {
-			add(category, "INCOME", description, amount, 1)
+			add(category, "INCOME", description, amount, morning)
 		}
 
 		n := int64(daysAgo)
 
-		expense("Makanan & Minuman", "Makan siang", 20000+(n%5)*5000, 5)
+		expense("Makanan & Minuman", "Makan siang", 20000+(n%5)*5000, noon)
 		if daysAgo%2 == 0 {
-			expense("Transportasi", "Ojek online", 15000+(n%4)*4000, 1)
+			expense("Transportasi", "Ojek online", 15000+(n%4)*4000, morning)
 		}
 		if daysAgo%7 == 3 {
-			expense("Belanja Rutin", "Belanja mingguan", 250000+(n%3)*45000, 11)
+			expense("Belanja Rutin", "Belanja mingguan", 250000+(n%3)*45000, evening)
 		}
 		if daysAgo%9 == 4 {
-			expense("Hiburan", "Nonton dan ngopi", 75000+(n%4)*25000, 11)
+			expense("Hiburan", "Nonton dan ngopi", 75000+(n%4)*25000, evening)
 		}
 		if daysAgo%23 == 11 {
-			expense("Kesehatan", "Apotek", 85000, 11)
+			expense("Kesehatan", "Apotek", 85000, evening)
 		}
 		if daysAgo%13 == 6 {
-			expense("Lain-lain", "Keperluan lain", 50000, 11)
+			expense("Lain-lain", "Keperluan lain", 50000, evening)
 		}
 
 		switch daysAgo % 30 {
 		case 27:
 			income("Gaji Utama", "Gaji bulanan", 8500000)
 		case 25:
-			expense("Tagihan & Pulsa", "Listrik dan internet", 575000, 5)
+			expense("Tagihan & Pulsa", "Listrik dan internet", 575000, noon)
 		case 2:
-			expense("Tagihan & Pulsa", "Pulsa dan paket data", 100000, 5)
+			expense("Tagihan & Pulsa", "Pulsa dan paket data", 100000, noon)
 		}
 
 		switch daysAgo {

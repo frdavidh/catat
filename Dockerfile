@@ -15,7 +15,7 @@ RUN curl -L https://github.com/golang-migrate/migrate/releases/download/v4.19.1/
 
 
 FROM alpine:3.23
-RUN apk add --no-cache netcat-openbsd
+RUN apk add --no-cache netcat-openbsd tzdata
 WORKDIR /app
 COPY --from=builder /app/main .
 COPY --from=builder /app/migrate ./migrate

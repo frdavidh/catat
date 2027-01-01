@@ -25,7 +25,7 @@ export function errorMessage(status, data) {
   return 'Terjadi kesalahan di server. Coba lagi nanti.'
 }
 
-export function createApi({ baseUrl, session, fetch, onUnauthorized }) {
+export function createApi({ baseUrl, session, fetch, onUnauthorized, timeZone = () => undefined }) {
   const root = baseUrl.replace(/\/+$/, '')
 
   async function request(method, path, { body, query, auth = true, credentials } = {}) {
@@ -65,18 +65,24 @@ export function createApi({ baseUrl, session, fetch, onUnauthorized }) {
     throw new ApiError(response.status, errorMessage(response.status, data))
   }
 
+  // Tanpa zona, server menghitung tanggal dalam UTC.
+  const zoned = (query) => {
+    const zone = timeZone()
+    return zone ? { ...query, tz: zone } : query
+  }
+
   // Server mengirim null untuk daftar kosong.
   const list = async (path, query) => (await request('GET', path, { query })) ?? []
 
   return {
     // credentials wajib agar cookie state OAuth tersimpan.
     googleLogin: () => request('GET', '/users/google/login', { auth: false, credentials: 'include' }),
-    createDemo: () => request('POST', '/users/demo', { auth: false }),
+    createDemo: () => request('POST', '/users/demo', { auth: false, query: zoned() }),
 
     balance: () => request('GET', '/dashboard/balance'),
-    summary: (range) => request('GET', '/dashboard', { query: range }),
-    expensesByCategory: (range) => list('/dashboard/expenses-by-category', range),
-    dailyTrend: (range) => list('/dashboard/daily-expense-trend', range),
+    summary: (range) => request('GET', '/dashboard', { query: zoned(range) }),
+    expensesByCategory: (range) => list('/dashboard/expenses-by-category', zoned(range)),
+    dailyTrend: (range) => list('/dashboard/daily-expense-trend', zoned(range)),
 
     transactions: (page, size) => list('/transaction', { page_id: page, page_size: size }),
     createTransaction: (body) => request('POST', '/transactions', { body }),
