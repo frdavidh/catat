@@ -2007,6 +2007,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "description": {
+                    "description": "nil mempertahankan deskripsi lama, string kosong mengosongkannya.",
                     "type": "string"
                 },
                 "transaction_date": {

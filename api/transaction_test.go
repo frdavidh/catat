@@ -936,6 +936,54 @@ func TestUpdateTransactionAPI(t *testing.T) {
 			},
 		},
 		{
+			name:          "EmptyDescriptionClears",
+			transactionID: strconv.FormatInt(transaction.ID, 10),
+			body:          gin.H{"description": ""},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetTransaction(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(transaction, nil)
+				store.EXPECT().
+					UpdateTransaction(gomock.Any(), gomock.Any()).
+					Times(1).
+					DoAndReturn(func(ctx context.Context, arg db.UpdateTransactionParams) (db.UpdateTransactionRow, error) {
+						require.Equal(t, pgtype.Text{}, arg.Description)
+						return updatedTransaction, nil
+					})
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:          "OmittedDescriptionKept",
+			transactionID: strconv.FormatInt(transaction.ID, 10),
+			body:          gin.H{"amount": "5000"},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetTransaction(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(transaction, nil)
+				store.EXPECT().
+					UpdateTransaction(gomock.Any(), gomock.Any()).
+					Times(1).
+					DoAndReturn(func(ctx context.Context, arg db.UpdateTransactionParams) (db.UpdateTransactionRow, error) {
+						require.Equal(t, transaction.Description, arg.Description)
+						return updatedTransaction, nil
+					})
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
 			name:          "InternalErrorOnUpdate",
 			transactionID: strconv.FormatInt(transaction.ID, 10),
 			body: gin.H{

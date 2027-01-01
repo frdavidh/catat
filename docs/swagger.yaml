@@ -176,6 +176,7 @@ definitions:
       category_id:
         type: integer
       description:
+        description: nil mempertahankan deskripsi lama, string kosong mengosongkannya.
         type: string
       transaction_date:
         type: string

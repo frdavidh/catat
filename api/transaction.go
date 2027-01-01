@@ -35,11 +35,12 @@ type createTransactionRequest struct {
 }
 
 type updateTransactionRequest struct {
-	CategoryID      *int64 `json:"category_id"`
-	Amount          string `json:"amount" binding:"omitempty"`
-	Description     string `json:"description" binding:"omitempty"`
-	TransactionDate string `json:"transaction_date" binding:"omitempty"`
-	Type            string `json:"type" binding:"omitempty"`
+	CategoryID *int64 `json:"category_id"`
+	Amount     string `json:"amount" binding:"omitempty"`
+	// nil mempertahankan deskripsi lama, string kosong mengosongkannya.
+	Description     *string `json:"description" binding:"omitempty"`
+	TransactionDate string  `json:"transaction_date" binding:"omitempty"`
+	Type            string  `json:"type" binding:"omitempty"`
 }
 
 type listTransactionsRequest struct {
@@ -422,8 +423,8 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 	}
 
 	description := existingTransaction.Description
-	if req.Description != "" {
-		description = pgtype.Text{String: req.Description, Valid: true}
+	if req.Description != nil {
+		description = pgtype.Text{String: *req.Description, Valid: *req.Description != ""}
 	}
 
 	transactionType := existingTransaction.Type

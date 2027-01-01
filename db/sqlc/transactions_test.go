@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -204,4 +206,32 @@ func TestCreateTransactionWithDifferentTypes(t *testing.T) {
 
 	incomeTransaction := createRandomTransactionTest(t, user.ID, incomeCategory.ID, "INCOME")
 	require.Equal(t, "INCOME", incomeTransaction.Type)
+}
+
+func TestListTransactionsPagesDoNotOverlapOnSameDate(t *testing.T) {
+	user := createRandomUserTest(t)
+	category := createRandomCategoryTest(t, user.ID, "EXPENSE")
+	date := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
+	amount := pgtype.Numeric{Int: big.NewInt(1000), Valid: true}
+
+	var ids []int64
+	for range 12 {
+		ids = append(ids, createTransactionWithDate(t, user.ID, category.ID, "EXPENSE", date, amount).ID)
+	}
+
+	var listed []int64
+	for offset := int32(0); offset < 12; offset += 5 {
+		page, err := testStore.ListTransactions(context.Background(), ListTransactionsParams{
+			UserID: user.ID,
+			Limit:  5,
+			Offset: offset,
+		})
+		require.NoError(t, err)
+		for _, transaction := range page {
+			listed = append(listed, transaction.ID)
+		}
+	}
+
+	slices.Reverse(ids)
+	require.Equal(t, ids, listed)
 }
