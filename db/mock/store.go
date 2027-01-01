@@ -7,6 +7,7 @@ package mockdb
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	db "github.com/franklindh/catat/db/sqlc"
 	gomock "github.com/golang/mock/gomock"
@@ -34,6 +35,36 @@ func NewMockStore(ctrl *gomock.Controller) *MockStore {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockStore) EXPECT() *MockStoreMockRecorder {
 	return m.recorder
+}
+
+// CountActiveDemoAccounts mocks base method.
+func (m *MockStore) CountActiveDemoAccounts(arg0 context.Context, arg1 pgtype.Timestamptz) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountActiveDemoAccounts", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountActiveDemoAccounts indicates an expected call of CountActiveDemoAccounts.
+func (mr *MockStoreMockRecorder) CountActiveDemoAccounts(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountActiveDemoAccounts", reflect.TypeOf((*MockStore)(nil).CountActiveDemoAccounts), arg0, arg1)
+}
+
+// CountDemoAccountsByClient mocks base method.
+func (m *MockStore) CountDemoAccountsByClient(arg0 context.Context, arg1 db.CountDemoAccountsByClientParams) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountDemoAccountsByClient", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountDemoAccountsByClient indicates an expected call of CountDemoAccountsByClient.
+func (mr *MockStoreMockRecorder) CountDemoAccountsByClient(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountDemoAccountsByClient", reflect.TypeOf((*MockStore)(nil).CountDemoAccountsByClient), arg0, arg1)
 }
 
 // CountUsers mocks base method.
@@ -80,6 +111,35 @@ func (mr *MockStoreMockRecorder) CreateDefaultCategories(arg0, arg1 interface{})
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDefaultCategories", reflect.TypeOf((*MockStore)(nil).CreateDefaultCategories), arg0, arg1)
 }
 
+// CreateDemoAccount mocks base method.
+func (m *MockStore) CreateDemoAccount(arg0 context.Context, arg1 db.CreateDemoAccountParams) (db.CreateUserRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateDemoAccount", arg0, arg1)
+	ret0, _ := ret[0].(db.CreateUserRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateDemoAccount indicates an expected call of CreateDemoAccount.
+func (mr *MockStoreMockRecorder) CreateDemoAccount(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDemoAccount", reflect.TypeOf((*MockStore)(nil).CreateDemoAccount), arg0, arg1)
+}
+
+// CreateDemoAccountRecord mocks base method.
+func (m *MockStore) CreateDemoAccountRecord(arg0 context.Context, arg1 db.CreateDemoAccountRecordParams) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateDemoAccountRecord", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateDemoAccountRecord indicates an expected call of CreateDemoAccountRecord.
+func (mr *MockStoreMockRecorder) CreateDemoAccountRecord(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDemoAccountRecord", reflect.TypeOf((*MockStore)(nil).CreateDemoAccountRecord), arg0, arg1)
+}
+
 // CreateTransaction mocks base method.
 func (m *MockStore) CreateTransaction(arg0 context.Context, arg1 db.CreateTransactionParams) (db.CreateTransactionRow, error) {
 	m.ctrl.T.Helper()
@@ -122,6 +182,49 @@ func (m *MockStore) DeleteCategory(arg0 context.Context, arg1 db.DeleteCategoryP
 func (mr *MockStoreMockRecorder) DeleteCategory(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCategory", reflect.TypeOf((*MockStore)(nil).DeleteCategory), arg0, arg1)
+}
+
+// DeleteExpiredDemoAccountRecords mocks base method.
+func (m *MockStore) DeleteExpiredDemoAccountRecords(arg0 context.Context, arg1 pgtype.Timestamptz) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredDemoAccountRecords", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredDemoAccountRecords indicates an expected call of DeleteExpiredDemoAccountRecords.
+func (mr *MockStoreMockRecorder) DeleteExpiredDemoAccountRecords(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredDemoAccountRecords", reflect.TypeOf((*MockStore)(nil).DeleteExpiredDemoAccountRecords), arg0, arg1)
+}
+
+// DeleteExpiredDemoCategories mocks base method.
+func (m *MockStore) DeleteExpiredDemoCategories(arg0 context.Context, arg1 pgtype.Timestamptz) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredDemoCategories", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredDemoCategories indicates an expected call of DeleteExpiredDemoCategories.
+func (mr *MockStoreMockRecorder) DeleteExpiredDemoCategories(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredDemoCategories", reflect.TypeOf((*MockStore)(nil).DeleteExpiredDemoCategories), arg0, arg1)
+}
+
+// DeleteExpiredDemoUsers mocks base method.
+func (m *MockStore) DeleteExpiredDemoUsers(arg0 context.Context, arg1 pgtype.Timestamptz) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredDemoUsers", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteExpiredDemoUsers indicates an expected call of DeleteExpiredDemoUsers.
+func (mr *MockStoreMockRecorder) DeleteExpiredDemoUsers(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredDemoUsers", reflect.TypeOf((*MockStore)(nil).DeleteExpiredDemoUsers), arg0, arg1)
 }
 
 // DeleteTransaction mocks base method.
@@ -360,6 +463,35 @@ func (m *MockStore) ListUsers(arg0 context.Context, arg1 db.ListUsersParams) ([]
 func (mr *MockStoreMockRecorder) ListUsers(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUsers", reflect.TypeOf((*MockStore)(nil).ListUsers), arg0, arg1)
+}
+
+// LockDemoAccounts mocks base method.
+func (m *MockStore) LockDemoAccounts(arg0 context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockDemoAccounts", arg0)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LockDemoAccounts indicates an expected call of LockDemoAccounts.
+func (mr *MockStoreMockRecorder) LockDemoAccounts(arg0 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockDemoAccounts", reflect.TypeOf((*MockStore)(nil).LockDemoAccounts), arg0)
+}
+
+// PurgeExpiredDemoAccounts mocks base method.
+func (m *MockStore) PurgeExpiredDemoAccounts(arg0 context.Context, arg1 time.Time) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PurgeExpiredDemoAccounts", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PurgeExpiredDemoAccounts indicates an expected call of PurgeExpiredDemoAccounts.
+func (mr *MockStoreMockRecorder) PurgeExpiredDemoAccounts(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PurgeExpiredDemoAccounts", reflect.TypeOf((*MockStore)(nil).PurgeExpiredDemoAccounts), arg0, arg1)
 }
 
 // SearchUsers mocks base method.

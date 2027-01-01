@@ -827,14 +827,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -942,14 +948,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -1014,14 +1026,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Start date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari di zona tz)",
                         "name": "start_date",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "End date (RFC3339 or YYYY-MM-DD format)",
+                        "description": "End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona tz)",
                         "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA, misalnya Asia/Jayapura (default UTC)",
+                        "name": "tz",
                         "in": "query"
                     }
                 ],
@@ -1628,6 +1646,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/demo": {
+            "post": {
+                "description": "Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Buat akun demo",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Zona waktu IANA untuk tanggal data contoh (default UTC)",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/api.demoAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Zona waktu tidak valid",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Batas akun demo per IP atau rate limit tercapai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Akun demo aktif sudah penuh",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/users/google/callback": {
             "get": {
                 "description": "Endpoint callback untuk Google OAuth, memproses autentikasi dan membuat/login user",
@@ -1651,9 +1733,10 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "State parameter",
+                        "description": "State, harus sama dengan cookie oauth_state",
                         "name": "state",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1835,6 +1918,20 @@ const docTemplate = `{
                 }
             }
         },
+        "api.demoAccountResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "token_type": {
+                    "type": "string"
+                }
+            }
+        },
         "api.expenseByCategoryResponse": {
             "type": "object",
             "properties": {
@@ -1945,6 +2042,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "description": {
+                    "description": "nil mempertahankan deskripsi lama, string kosong mengosongkannya.",
                     "type": "string"
                 },
                 "transaction_date": {

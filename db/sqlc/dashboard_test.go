@@ -50,6 +50,7 @@ func TestGetDailyExpenseTrend(t *testing.T) {
 	endDate := pgtype.Timestamptz{Time: date3.Add(24 * time.Hour), Valid: true}
 
 	arg := GetDailyExpenseTrendParams{
+		Timezone:          "UTC",
 		UserID:            user.ID,
 		TransactionDate:   startDate,
 		TransactionDate_2: endDate,
@@ -73,6 +74,7 @@ func TestGetDailyExpenseTrendEmpty(t *testing.T) {
 	endDate := pgtype.Timestamptz{Time: now, Valid: true}
 
 	arg := GetDailyExpenseTrendParams{
+		Timezone:          "UTC",
 		UserID:            user.ID,
 		TransactionDate:   startDate,
 		TransactionDate_2: endDate,
@@ -190,6 +192,27 @@ func TestGetExpenseByCategory(t *testing.T) {
 		}
 	}
 	require.True(t, found, "Category1 should be in the results")
+}
+
+func TestGetExpenseByCategoryIgnoresOtherUsersCategory(t *testing.T) {
+	user := createRandomUserTest(t)
+	otherUser := createRandomUserTest(t)
+	otherCategory := createRandomCategoryTest(t, otherUser.ID, "EXPENSE")
+
+	now := time.Now()
+	date := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC)
+	amount := pgtype.Numeric{Int: big.NewInt(50000), Exp: -4, Valid: true}
+
+	// Data lama yang sudah telanjur menunjuk kategori milik user lain.
+	createTransactionWithDate(t, user.ID, otherCategory.ID, "EXPENSE", date, amount)
+
+	expenses, err := testStore.GetExpenseByCategory(context.Background(), GetExpenseByCategoryParams{
+		UserID:            user.ID,
+		TransactionDate:   pgtype.Timestamptz{Time: date.Add(-24 * time.Hour), Valid: true},
+		TransactionDate_2: pgtype.Timestamptz{Time: date.Add(24 * time.Hour), Valid: true},
+	})
+	require.NoError(t, err)
+	require.Empty(t, expenses)
 }
 
 func TestGetExpenseByCategoryEmpty(t *testing.T) {

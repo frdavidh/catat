@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	db "github.com/franklindh/catat/db/sqlc"
 	"github.com/gin-gonic/gin"
@@ -24,6 +27,25 @@ type googleUserInfo struct {
 	Email   string `json:"email"`
 	Name    string `json:"name"`
 	Picture string `json:"picture"`
+}
+
+const (
+	oauthStateCookieName = "oauth_state"
+	oauthStateTTL        = 10 * time.Minute
+	googleUserInfoURL    = "https://www.googleapis.com/oauth2/v2/userinfo"
+)
+
+// setOAuthStateCookie menulis cookie state OAuth. maxAge negatif menghapusnya.
+func (s *Server) setOAuthStateCookie(ctx *gin.Context, value string, maxAge int) {
+	http.SetCookie(ctx.Writer, &http.Cookie{
+		Name:     oauthStateCookieName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(s.config.GoogleOAuthRedirectURL, "https://"),
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // googleOAuthLogin godoc
@@ -50,7 +72,7 @@ func (s *Server) googleOAuthLogin(ctx *gin.Context) {
 
 	authURL := googleOauthConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
 
-	fmt.Printf("DEBUG: Raw auth URL: %s\n", authURL)
+	s.setOAuthStateCookie(ctx, state, int(oauthStateTTL.Seconds()))
 
 	ctx.JSON(http.StatusOK, gin.H{
 		"auth_url": authURL,
@@ -65,8 +87,8 @@ func (s *Server) googleOAuthLogin(ctx *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Param        code   query     string  true  "Authorization code dari Google"
-// @Param        state  query     string  false "State parameter"
-// @Success      307    {string}  string  "Redirect ke frontend dengan access_token"
+// @Param        state  query     string  true  "State, harus sama dengan cookie oauth_state"
+// @Success      307    {string}  string  "Redirect ke frontend dengan access_token di URL fragment"
 // @Failure      307    {string}  string  "Redirect ke frontend dengan error message"
 // @Router       /users/google/callback [get]
 func (s *Server) googleOAuthCallback(ctx *gin.Context) {
@@ -78,6 +100,15 @@ func (s *Server) googleOAuthCallback(ctx *gin.Context) {
 	redirectWithError := func(message string) {
 		redirectURL := fmt.Sprintf("%s/auth/callback?error=%s", frontendURL, url.QueryEscape(message))
 		ctx.Redirect(http.StatusTemporaryRedirect, redirectURL)
+	}
+
+	// State hanya berlaku sekali: cookie dihapus apa pun hasilnya.
+	expectedState, cookieErr := ctx.Cookie(oauthStateCookieName)
+	s.setOAuthStateCookie(ctx, "", -1)
+	if cookieErr != nil || expectedState == "" ||
+		subtle.ConstantTimeCompare([]byte(expectedState), []byte(ctx.Query("state"))) != 1 {
+		redirectWithError("Sesi login tidak valid, silakan coba lagi")
+		return
 	}
 
 	code := ctx.Query("code")
@@ -103,12 +134,25 @@ func (s *Server) googleOAuthCallback(ctx *gin.Context) {
 		return
 	}
 
-	resp, err := http.Get("https://www.googleapis.com/oauth2/v2/userinfo?access_token=" + token.AccessToken)
+	// Token dikirim lewat header agar tidak ikut tercatat sebagai bagian dari URL.
+	userInfoRequest, err := http.NewRequestWithContext(ctx.Request.Context(), http.MethodGet, googleUserInfoURL, nil)
+	if err != nil {
+		redirectWithError("Gagal mengambil data dari Google")
+		return
+	}
+	userInfoRequest.Header.Set("Authorization", "Bearer "+token.AccessToken)
+
+	resp, err := http.DefaultClient.Do(userInfoRequest)
 	if err != nil {
 		redirectWithError("Gagal mengambil data dari Google")
 		return
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		redirectWithError("Gagal mengambil data dari Google")
+		return
+	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -119,6 +163,12 @@ func (s *Server) googleOAuthCallback(ctx *gin.Context) {
 	var userInfo googleUserInfo
 	if err := json.Unmarshal(body, &userInfo); err != nil {
 		redirectWithError("Gagal memproses data user")
+		return
+	}
+
+	// Tanpa pengecekan ini, respons kosong bisa membuat atau memasuki akun ber-ID kosong.
+	if userInfo.ID == "" || userInfo.Email == "" {
+		redirectWithError("Data akun Google tidak lengkap")
 		return
 	}
 
@@ -164,6 +214,7 @@ func (s *Server) googleOAuthCallback(ctx *gin.Context) {
 		return
 	}
 
-	redirectURL := fmt.Sprintf("%s/auth/callback?access_token=%s", frontendURL, url.QueryEscape(accessToken))
+	// Fragment tidak ikut terkirim ke server, jadi token tidak masuk access log atau header Referer.
+	redirectURL := fmt.Sprintf("%s/auth/callback#access_token=%s", frontendURL, url.QueryEscape(accessToken))
 	ctx.Redirect(http.StatusTemporaryRedirect, redirectURL)
 }

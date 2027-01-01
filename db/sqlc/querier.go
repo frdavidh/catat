@@ -11,11 +11,19 @@ import (
 )
 
 type Querier interface {
+	CountActiveDemoAccounts(ctx context.Context, now pgtype.Timestamptz) (int64, error)
+	// Akun yang sudah dihapus pemiliknya tetap dihitung sampai masa berlakunya habis.
+	CountDemoAccountsByClient(ctx context.Context, arg CountDemoAccountsByClientParams) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (CreateCategoryRow, error)
+	CreateDemoAccountRecord(ctx context.Context, arg CreateDemoAccountRecordParams) error
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (CreateTransactionRow, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	DeleteCategory(ctx context.Context, arg DeleteCategoryParams) error
+	DeleteExpiredDemoAccountRecords(ctx context.Context, now pgtype.Timestamptz) error
+	DeleteExpiredDemoCategories(ctx context.Context, now pgtype.Timestamptz) error
+	// Transaksi ikut terhapus lewat ON DELETE CASCADE.
+	DeleteExpiredDemoUsers(ctx context.Context, now pgtype.Timestamptz) (int64, error)
 	DeleteTransaction(ctx context.Context, arg DeleteTransactionParams) error
 	DeleteUser(ctx context.Context, id int64) error
 	GetCategoriesByUser(ctx context.Context, arg GetCategoriesByUserParams) ([]GetCategoriesByUserRow, error)
@@ -32,6 +40,8 @@ type Querier interface {
 	GetUserByGoogleAuthID(ctx context.Context, googleAuthID pgtype.Text) (GetUserByGoogleAuthIDRow, error)
 	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
+	// Kunci sampai akhir transaksi agar cek batas dan insert tidak balapan antar replika.
+	LockDemoAccounts(ctx context.Context) error
 	SearchUsers(ctx context.Context, arg SearchUsersParams) ([]SearchUsersRow, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (UpdateCategoryRow, error)
 	UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) (UpdateTransactionRow, error)

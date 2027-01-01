@@ -78,9 +78,10 @@ func (s *Server) getUser(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, rsp)
 }
 
+// Field nil (tidak dikirim atau null) mempertahankan nilai lama; string kosong mengosongkannya.
 type updateUserRequest struct {
-	Name      string `json:"name"`
-	AvatarUrl string `json:"avatar_url" binding:"omitempty,url"`
+	Name      *string `json:"name"`
+	AvatarUrl *string `json:"avatar_url" binding:"omitempty,len=0|url"`
 }
 
 // updateUser godoc
@@ -118,13 +119,29 @@ func (s *Server) updateUser(ctx *gin.Context) {
 
 	userID := authPayload.UserID
 
-	arg := db.UpdateUserParams{
-		ID:        userID,
-		Name:      pgtype.Text{String: req.Name, Valid: req.Name != ""},
-		AvatarUrl: pgtype.Text{String: req.AvatarUrl, Valid: req.AvatarUrl != ""},
+	existingUser, err := s.store.GetUser(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found to update")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		return
 	}
 
-	_, err := s.store.UpdateUser(ctx, arg)
+	arg := db.UpdateUserParams{
+		ID:        userID,
+		Name:      existingUser.Name,
+		AvatarUrl: existingUser.AvatarUrl,
+	}
+	if req.Name != nil {
+		arg.Name = pgtype.Text{String: *req.Name, Valid: *req.Name != ""}
+	}
+	if req.AvatarUrl != nil {
+		arg.AvatarUrl = pgtype.Text{String: *req.AvatarUrl, Valid: *req.AvatarUrl != ""}
+	}
+
+	_, err = s.store.UpdateUser(ctx, arg)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, pgx.ErrNoRows) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found to update")))

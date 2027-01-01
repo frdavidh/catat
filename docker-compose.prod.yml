@@ -1,0 +1,78 @@
+# Produksi di VPS, di belakang Nginx pada host. Panduan: docs/deployment-vps.md.
+# docker-compose.yml tetap dipakai untuk development.
+#
+# Nama proyek sengaja berbeda agar container dan volume tidak bentrok dengan
+# compose development.
+name: catat-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # Sengaja tanpa "ports": database hanya bisa dicapai dari jaringan compose.
+    environment:
+      POSTGRES_USER: catat
+      POSTGRES_DB: catat
+      # Hanya dibaca saat volume masih kosong.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Lewat TCP, agar server sementara saat inisialisasi tidak dianggap siap.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catat -d catat"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  api:
+    build: .
+    image: catat-api:${CATAT_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Hanya localhost; dari luar harus lewat Nginx.
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    environment:
+      DB_SOURCE: postgresql://catat:${POSTGRES_PASSWORD}@postgres:5432/catat?sslmode=disable
+      SERVER_ADDRESS: 0.0.0.0:3000
+      GIN_MODE: release
+      TOKEN_SYMMETRIC_KEY: ${TOKEN_SYMMETRIC_KEY:?isi TOKEN_SYMMETRIC_KEY di .env}
+      ACCESS_TOKEN_DURATION: ${ACCESS_TOKEN_DURATION:-24h}
+      FRONTEND_URL: ${APP_URL:?isi APP_URL di .env, tanpa garis miring di akhir}
+      GOOGLE_OAUTH_REDIRECT_URL: ${APP_URL}/api/users/google/callback
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:?isi GOOGLE_OAUTH_CLIENT_ID di .env}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:?isi GOOGLE_OAUTH_CLIENT_SECRET di .env}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_MAX_ACTIVE_ACCOUNTS: ${DEMO_MAX_ACTIVE_ACCOUNTS:-200}
+      DEMO_MAX_ACCOUNTS_PER_IP: ${DEMO_MAX_ACCOUNTS_PER_IP:-10}
+      # Nginx di host masuk ke container lewat gateway jaringan ini, jadi hanya
+      # alamat itu yang dipercaya untuk X-Forwarded-For.
+      TRUSTED_PROXIES: ${CATAT_GATEWAY:-172.30.57.1}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+networks:
+  default:
+    # Subnet tetap supaya alamat gateway (TRUSTED_PROXIES) tidak berubah. Bila
+    # bentrok, ganti CATAT_SUBNET dan CATAT_GATEWAY bersamaan di .env.
+    ipam:
+      config:
+        - subnet: ${CATAT_SUBNET:-172.30.57.0/24}
+          gateway: ${CATAT_GATEWAY:-172.30.57.1}
+
+volumes:
+  postgres-data:

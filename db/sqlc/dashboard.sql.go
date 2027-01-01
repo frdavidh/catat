@@ -13,7 +13,7 @@ import (
 
 const getDailyExpenseTrend = `-- name: GetDailyExpenseTrend :many
 SELECT 
-    DATE(transaction_date)::date AS date,
+    (transaction_date AT TIME ZONE $4::text)::date AS date,
     SUM(amount)::numeric AS total_amount
 FROM transactions
 WHERE user_id = $1 
@@ -21,14 +21,15 @@ WHERE user_id = $1
   AND transaction_date >= $2 
   AND transaction_date <= $3
   AND deleted_at IS NULL
-GROUP BY DATE(transaction_date)
-ORDER BY date ASC
+GROUP BY 1
+ORDER BY 1 ASC
 `
 
 type GetDailyExpenseTrendParams struct {
 	UserID            int64              `json:"user_id"`
 	TransactionDate   pgtype.Timestamptz `json:"transaction_date"`
 	TransactionDate_2 pgtype.Timestamptz `json:"transaction_date_2"`
+	Timezone          string             `json:"timezone"`
 }
 
 type GetDailyExpenseTrendRow struct {
@@ -37,7 +38,12 @@ type GetDailyExpenseTrendRow struct {
 }
 
 func (q *Queries) GetDailyExpenseTrend(ctx context.Context, arg GetDailyExpenseTrendParams) ([]GetDailyExpenseTrendRow, error) {
-	rows, err := q.db.Query(ctx, getDailyExpenseTrend, arg.UserID, arg.TransactionDate, arg.TransactionDate_2)
+	rows, err := q.db.Query(ctx, getDailyExpenseTrend,
+		arg.UserID,
+		arg.TransactionDate,
+		arg.TransactionDate_2,
+		arg.Timezone,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +98,7 @@ SELECT
     SUM(t.amount)::numeric AS total_amount,
     COUNT(t.id) AS transaction_count
 FROM transactions t
-JOIN categories c ON t.category_id = c.id
+JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
 WHERE t.user_id = $1 
   AND t.type = 'EXPENSE'
   AND t.transaction_date >= $2 

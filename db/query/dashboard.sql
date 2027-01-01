@@ -23,7 +23,7 @@ SELECT
     SUM(t.amount)::numeric AS total_amount,
     COUNT(t.id) AS transaction_count
 FROM transactions t
-JOIN categories c ON t.category_id = c.id
+JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
 WHERE t.user_id = $1 
   AND t.type = 'EXPENSE'
   AND t.transaction_date >= $2 
@@ -35,7 +35,7 @@ LIMIT 5;
 
 -- name: GetDailyExpenseTrend :many
 SELECT 
-    DATE(transaction_date)::date AS date,
+    (transaction_date AT TIME ZONE sqlc.arg(timezone)::text)::date AS date,
     SUM(amount)::numeric AS total_amount
 FROM transactions
 WHERE user_id = $1 
@@ -43,5 +43,5 @@ WHERE user_id = $1
   AND transaction_date >= $2 
   AND transaction_date <= $3
   AND deleted_at IS NULL
-GROUP BY DATE(transaction_date)
-ORDER BY date ASC;
+GROUP BY 1
+ORDER BY 1 ASC;

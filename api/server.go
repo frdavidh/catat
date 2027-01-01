@@ -32,13 +32,20 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		log.Println("Warning: Error loading .env file")
 	}
 
-	gin.SetMode(gin.DebugMode)
-	if os.Getenv("GIN_MODE") == "debug" {
-		gin.SetMode(gin.DebugMode)
+	// Gin sudah membaca GIN_MODE saat start; ini untuk nilai yang datang dari .env.
+	if os.Getenv("GIN_MODE") == "release" {
+		gin.SetMode(gin.ReleaseMode)
 	}
 
 	Router := gin.New()
-	Router.Use(gin.Logger())
+	// Default Gin mempercayai semua proxy. Di sini header IP klien hanya dipakai
+	// bila koneksi datang dari TRUSTED_PROXIES; X-Real-IP tidak dipakai sama sekali.
+	if err := Router.SetTrustedProxies(parseTrustedProxies(config.TrustedProxies)); err != nil {
+		return nil, fmt.Errorf("invalid TRUSTED_PROXIES: %w", err)
+	}
+	Router.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	Router.Use(joinForwardedForMiddleware())
+	Router.Use(gin.LoggerWithFormatter(formatRequestLog))
 	Router.Use(gin.Recovery())
 	Router.Use(SecurityHeadersMiddleware())
 
@@ -94,6 +101,10 @@ func (s *Server) setupRoutes() {
 
 	s.router.GET("/users/:id", s.getUser)
 
+	if s.config.DemoMode {
+		s.router.POST("/users/demo", s.createDemoAccount)
+	}
+
 	authRoutes := s.router.Group("/").Use(authMiddleware(s.tokenMaker))
 	{
 		authRoutes.POST("/categories", s.createCategory)
@@ -136,6 +147,10 @@ func (s *Server) Start(address string) error {
 		Addr:    address,
 		Handler: s.router,
 	}
+
+	purgeCtx, stopPurge := context.WithCancel(context.Background())
+	defer stopPurge()
+	go s.runDemoPurge(purgeCtx)
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

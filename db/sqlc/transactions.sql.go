@@ -156,7 +156,7 @@ const listTransactions = `-- name: ListTransactions :many
 SELECT id, user_id, category_id, amount, description, transaction_date, type
 FROM transactions
 WHERE user_id = $1 AND deleted_at IS NULL
-ORDER BY transaction_date DESC
+ORDER BY transaction_date DESC, id DESC
 LIMIT $2 OFFSET $3
 `
 

@@ -94,6 +94,15 @@ definitions:
       total_income:
         type: number
     type: object
+  api.demoAccountResponse:
+    properties:
+      access_token:
+        type: string
+      expires_at:
+        type: string
+      token_type:
+        type: string
+    type: object
   api.expenseByCategoryResponse:
     properties:
       category_name:
@@ -167,6 +176,7 @@ definitions:
       category_id:
         type: integer
       description:
+        description: nil mempertahankan deskripsi lama, string kosong mengosongkannya.
         type: string
       transaction_date:
         type: string
@@ -736,13 +746,19 @@ paths:
       - application/json
       description: Mendapatkan ringkasan dashboard (total pemasukan dan pengeluaran)
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -809,13 +825,19 @@ paths:
       - application/json
       description: Mendapatkan tren pengeluaran harian
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -855,13 +877,19 @@ paths:
       - application/json
       description: Mendapatkan ringkasan pengeluaran berdasarkan kategori
       parameters:
-      - description: Start date (RFC3339 or YYYY-MM-DD format)
+      - description: Start date (RFC3339, atau YYYY-MM-DD dihitung dari awal hari
+          di zona tz)
         in: query
         name: start_date
         type: string
-      - description: End date (RFC3339 or YYYY-MM-DD format)
+      - description: End date (RFC3339, atau YYYY-MM-DD sampai akhir hari di zona
+          tz)
         in: query
         name: end_date
+        type: string
+      - description: Zona waktu IANA, misalnya Asia/Jayapura (default UTC)
+        in: query
+        name: tz
         type: string
       produces:
       - application/json
@@ -1258,6 +1286,49 @@ paths:
       summary: Update user profile
       tags:
       - User
+  /users/demo:
+    post:
+      description: Membuat akun sementara (24 jam) berisi data contoh tanpa login.
+        Hanya tersedia bila DEMO_MODE=true, selain itu 404.
+      parameters:
+      - description: Zona waktu IANA untuk tanggal data contoh (default UTC)
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/api.demoAccountResponse'
+        "400":
+          description: Zona waktu tidak valid
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Batas akun demo per IP atau rate limit tercapai
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Akun demo aktif sudah penuh
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Buat akun demo
+      tags:
+      - Authentication
   /users/google/callback:
     get:
       consumes:
@@ -1270,9 +1341,10 @@ paths:
         name: code
         required: true
         type: string
-      - description: State parameter
+      - description: State, harus sama dengan cookie oauth_state
         in: query
         name: state
+        required: true
         type: string
       produces:
       - application/json

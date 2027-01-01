@@ -141,6 +141,26 @@ func TestGetUser(t *testing.T) {
 func TestUpdateUser(t *testing.T) {
 	user := randomUser()
 
+	expectGetUser := func(store *mockdb.MockStore) {
+		store.EXPECT().
+			GetUser(gomock.Any(), gomock.Eq(user.ID)).
+			Times(1).
+			Return(userToGetUserRow(user), nil)
+	}
+	expectUpdate := func(name, avatarURL pgtype.Text) func(store *mockdb.MockStore) {
+		return func(store *mockdb.MockStore) {
+			expectGetUser(store)
+			store.EXPECT().
+				UpdateUser(gomock.Any(), gomock.Eq(db.UpdateUserParams{
+					ID:        user.ID,
+					Name:      name,
+					AvatarUrl: avatarURL,
+				})).
+				Times(1).
+				Return(userToUpdateUserRow(user), nil)
+		}
+	}
+
 	testCases := []struct {
 		name          string
 		body          gin.H
@@ -166,6 +186,7 @@ func TestUpdateUser(t *testing.T) {
 				updatedUser := user
 				updatedUser.Name = pgtype.Text{String: "Updated Name", Valid: true}
 				updatedUser.AvatarUrl = pgtype.Text{String: "https://example.com/avatar.jpg", Valid: true}
+				expectGetUser(store)
 				store.EXPECT().
 					UpdateUser(gomock.Any(), gomock.Eq(arg)).
 					Times(1).
@@ -183,19 +204,45 @@ func TestUpdateUser(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				arg := db.UpdateUserParams{
-					ID:        user.ID,
-					Name:      pgtype.Text{String: "Updated Name", Valid: true},
-					AvatarUrl: pgtype.Text{String: "", Valid: false},
-				}
-				updatedUser := user
-				updatedUser.Name = pgtype.Text{String: "Updated Name", Valid: true}
-				store.EXPECT().
-					UpdateUser(gomock.Any(), gomock.Eq(arg)).
-					Times(1).
-					Return(userToUpdateUserRow(updatedUser), nil)
+			buildStubs: expectUpdate(pgtype.Text{String: "Updated Name", Valid: true}, user.AvatarUrl),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
 			},
+		},
+		{
+			name: "OnlyAvatar",
+			body: gin.H{
+				"avatar_url": "https://example.com/new.jpg",
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: expectUpdate(user.Name, pgtype.Text{String: "https://example.com/new.jpg", Valid: true}),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "EmptyBody",
+			body: gin.H{},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: expectUpdate(user.Name, user.AvatarUrl),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "ExplicitEmptyClears",
+			body: gin.H{
+				"name":       "",
+				"avatar_url": "",
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: expectUpdate(pgtype.Text{}, pgtype.Text{}),
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 			},
@@ -210,12 +257,55 @@ func TestUpdateUser(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
+					GetUser(gomock.Any(), gomock.Eq(user.ID)).
+					Times(1).
+					Return(db.GetUserRow{}, pgx.ErrNoRows)
+				store.EXPECT().
+					UpdateUser(gomock.Any(), gomock.Any()).
+					Times(0)
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "UserDeletedBeforeUpdate",
+			body: gin.H{
+				"name": "Updated Name",
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				expectGetUser(store)
+				store.EXPECT().
 					UpdateUser(gomock.Any(), gomock.Any()).
 					Times(1).
 					Return(db.UpdateUserRow{}, sql.ErrNoRows)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "InternalErrorOnGet",
+			body: gin.H{
+				"name": "Updated Name",
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetUser(gomock.Any(), gomock.Eq(user.ID)).
+					Times(1).
+					Return(db.GetUserRow{}, sql.ErrConnDone)
+				store.EXPECT().
+					UpdateUser(gomock.Any(), gomock.Any()).
+					Times(0)
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},
 		},
 		{
@@ -227,6 +317,7 @@ func TestUpdateUser(t *testing.T) {
 				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
 			},
 			buildStubs: func(store *mockdb.MockStore) {
+				expectGetUser(store)
 				store.EXPECT().
 					UpdateUser(gomock.Any(), gomock.Any()).
 					Times(1).
