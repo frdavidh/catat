@@ -122,6 +122,24 @@ func transactionsToTransactionResponses(transactions []db.ListTransactionsRow) [
 	return responses
 }
 
+// checkCategoryOwnership memastikan kategori masih aktif (belum soft-deleted) dan
+// milik userID. Jika tidak, response error sudah ditulis dan hasilnya false.
+func (s *Server) checkCategoryOwnership(ctx *gin.Context, categoryID, userID int64) bool {
+	category, err := s.store.GetCategory(ctx, categoryID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("failed to validate category")))
+		return false
+	}
+
+	// Pesan disamakan agar ID kategori milik user lain tidak bisa ditebak.
+	if err != nil || category.UserID != userID {
+		ctx.JSON(http.StatusBadRequest, util.ErrorResponse(errors.New("invalid category_id")))
+		return false
+	}
+
+	return true
+}
+
 // createTransaction godoc
 // @Summary      Create new transaction
 // @Description  Membuat transaksi baru (pemasukan atau pengeluaran)
@@ -180,6 +198,10 @@ func (s *Server) createTransaction(ctx *gin.Context) {
 			return
 		}
 		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("failed to validate user")))
+		return
+	}
+
+	if req.CategoryID != nil && !s.checkCategoryOwnership(ctx, *req.CategoryID, authPayload.UserID) {
 		return
 	}
 
@@ -369,6 +391,9 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 
 	var categoryID pgtype.Int8
 	if req.CategoryID != nil {
+		if !s.checkCategoryOwnership(ctx, *req.CategoryID, authPayload.UserID) {
+			return
+		}
 		categoryID = pgtype.Int8{Int64: *req.CategoryID, Valid: true}
 	} else {
 		categoryID = existingTransaction.CategoryID

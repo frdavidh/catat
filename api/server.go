@@ -38,6 +38,13 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	}
 
 	Router := gin.New()
+	// Default Gin mempercayai semua proxy. Di sini header IP klien hanya dipakai
+	// bila koneksi datang dari TRUSTED_PROXIES; X-Real-IP tidak dipakai sama sekali.
+	if err := Router.SetTrustedProxies(parseTrustedProxies(config.TrustedProxies)); err != nil {
+		return nil, fmt.Errorf("invalid TRUSTED_PROXIES: %w", err)
+	}
+	Router.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	Router.Use(joinForwardedForMiddleware())
 	Router.Use(gin.Logger())
 	Router.Use(gin.Recovery())
 	Router.Use(SecurityHeadersMiddleware())

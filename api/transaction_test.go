@@ -164,9 +164,37 @@ func requireBodyMatchTransactions(t *testing.T, body *bytes.Buffer, transactions
 
 func TestCreateTransactionAPI(t *testing.T) {
 	user := randomUser()
+	otherUser := randomUser()
 	category := randomCategory(user.ID)
+	otherCategory := randomCategory(otherUser.ID)
 	categoryID := category.ID
 	transaction := randomTransaction(user.ID, &categoryID)
+
+	// Body valid dengan category_id yang bisa diganti per kasus.
+	bodyWithCategory := func(id int64) gin.H {
+		return gin.H{
+			"category_id":      id,
+			"amount":           "10000",
+			"transaction_date": transaction.TransactionDate.Time.Format(time.RFC3339),
+			"type":             transaction.Type,
+		}
+	}
+	// Stub untuk kasus yang harus berhenti saat validasi kategori.
+	rejectCategory := func(id int64, row db.GetCategoryRow, err error) func(store *mockdb.MockStore) {
+		return func(store *mockdb.MockStore) {
+			store.EXPECT().
+				GetUser(gomock.Any(), user.ID).
+				Times(1).
+				Return(userToGetUserRow(user), nil)
+			store.EXPECT().
+				GetCategory(gomock.Any(), id).
+				Times(1).
+				Return(row, err)
+			store.EXPECT().
+				CreateTransaction(gomock.Any(), gomock.Any()).
+				Times(0)
+		}
+	}
 
 	testCases := []struct {
 		name          string
@@ -192,6 +220,11 @@ func TestCreateTransactionAPI(t *testing.T) {
 					GetUser(gomock.Any(), user.ID).
 					Times(1).
 					Return(userToGetUserRow(user), nil)
+
+				store.EXPECT().
+					GetCategory(gomock.Any(), categoryID).
+					Times(1).
+					Return(db.GetCategoryRow(category), nil)
 
 				store.EXPECT().
 					CreateTransaction(gomock.Any(), gomock.Any()).
@@ -266,10 +299,48 @@ func TestCreateTransactionAPI(t *testing.T) {
 					Return(userToGetUserRow(user), nil)
 
 				store.EXPECT().
+					GetCategory(gomock.Any(), categoryID).
+					Times(1).
+					Return(db.GetCategoryRow(category), nil)
+
+				store.EXPECT().
 					CreateTransaction(gomock.Any(), gomock.Any()).
 					Times(1).
 					Return(db.CreateTransactionRow{}, sql.ErrConnDone)
 			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "CategoryOwnedByOtherUser",
+			body: bodyWithCategory(otherCategory.ID),
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(otherCategory.ID, db.GetCategoryRow(otherCategory), nil),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "CategoryNotFoundOrDeleted",
+			body: bodyWithCategory(categoryID),
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(categoryID, db.GetCategoryRow{}, pgx.ErrNoRows),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "CategoryLookupError",
+			body: bodyWithCategory(categoryID),
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(categoryID, db.GetCategoryRow{}, sql.ErrConnDone),
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},
@@ -655,6 +726,27 @@ func TestUpdateTransactionAPI(t *testing.T) {
 		TransactionDate: transaction.TransactionDate,
 		Type:            transaction.Type,
 	}
+	otherCategory := randomCategory(otherUser.ID)
+
+	// Stub untuk kasus yang harus berhenti saat validasi kategori.
+	rejectCategory := func(id int64, row db.GetCategoryRow, err error) func(store *mockdb.MockStore) {
+		return func(store *mockdb.MockStore) {
+			store.EXPECT().
+				GetTransaction(gomock.Any(), db.GetTransactionParams{
+					ID:     transaction.ID,
+					UserID: user.ID,
+				}).
+				Times(1).
+				Return(transaction, nil)
+			store.EXPECT().
+				GetCategory(gomock.Any(), id).
+				Times(1).
+				Return(row, err)
+			store.EXPECT().
+				UpdateTransaction(gomock.Any(), gomock.Any()).
+				Times(0)
+		}
+	}
 
 	testCases := []struct {
 		name          string
@@ -682,6 +774,11 @@ func TestUpdateTransactionAPI(t *testing.T) {
 					}).
 					Times(1).
 					Return(transaction, nil)
+
+				store.EXPECT().
+					GetCategory(gomock.Any(), category2ID).
+					Times(1).
+					Return(db.GetCategoryRow(category2), nil)
 
 				store.EXPECT().
 					UpdateTransaction(gomock.Any(), gomock.Any()).
@@ -798,6 +895,42 @@ func TestUpdateTransactionAPI(t *testing.T) {
 					UpdateTransaction(gomock.Any(), gomock.Any()).
 					Times(0)
 			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name:          "CategoryOwnedByOtherUser",
+			transactionID: strconv.FormatInt(transaction.ID, 10),
+			body:          gin.H{"category_id": otherCategory.ID},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(otherCategory.ID, db.GetCategoryRow(otherCategory), nil),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:          "CategoryNotFoundOrDeleted",
+			transactionID: strconv.FormatInt(transaction.ID, 10),
+			body:          gin.H{"category_id": category2ID},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(category2ID, db.GetCategoryRow{}, pgx.ErrNoRows),
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:          "CategoryLookupError",
+			transactionID: strconv.FormatInt(transaction.ID, 10),
+			body:          gin.H{"category_id": category2ID},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationHeaderBearerType, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: rejectCategory(category2ID, db.GetCategoryRow{}, sql.ErrConnDone),
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},

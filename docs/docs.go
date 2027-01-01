@@ -1651,9 +1651,10 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "State parameter",
+                        "description": "State, harus sama dengan cookie oauth_state",
                         "name": "state",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {

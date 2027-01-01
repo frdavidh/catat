@@ -1270,9 +1270,10 @@ paths:
         name: code
         required: true
         type: string
-      - description: State parameter
+      - description: State, harus sama dengan cookie oauth_state
         in: query
         name: state
+        required: true
         type: string
       produces:
       - application/json

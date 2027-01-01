@@ -144,18 +144,27 @@ func (rl *RateLimiter) cleanup() {
 	}
 }
 
-func getClientIP(ctx *gin.Context) string {
-
-	if xff := ctx.GetHeader("X-Forwarded-For"); xff != "" {
-		ips := strings.Split(xff, ",")
-		return strings.TrimSpace(ips[0])
+// parseTrustedProxies memecah daftar dipisah koma. Hasil nil berarti tidak ada
+// proxy yang dipercaya.
+func parseTrustedProxies(value string) []string {
+	var proxies []string
+	for _, proxy := range strings.Split(value, ",") {
+		if proxy = strings.TrimSpace(proxy); proxy != "" {
+			proxies = append(proxies, proxy)
+		}
 	}
+	return proxies
+}
 
-	if xri := ctx.GetHeader("X-Real-IP"); xri != "" {
-		return xri
+// joinForwardedForMiddleware menggabungkan beberapa baris X-Forwarded-For menjadi
+// satu. Gin hanya membaca baris pertama, yang bisa saja dikirim oleh klien.
+func joinForwardedForMiddleware() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		if values := ctx.Request.Header.Values("X-Forwarded-For"); len(values) > 1 {
+			ctx.Request.Header.Set("X-Forwarded-For", strings.Join(values, ", "))
+		}
+		ctx.Next()
 	}
-
-	return ctx.ClientIP()
 }
 
 func (rl *RateLimiter) Allow(clientIP string) (bool, int, time.Time) {
@@ -190,7 +199,7 @@ func (rl *RateLimiter) Allow(clientIP string) (bool, int, time.Time) {
 
 func RateLimitMiddleware(limiter *RateLimiter) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		clientIP := getClientIP(ctx)
+		clientIP := ctx.ClientIP()
 
 		allowed, remaining, resetTime := limiter.Allow(clientIP)
 

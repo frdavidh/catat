@@ -23,7 +23,7 @@ SELECT
     SUM(t.amount)::numeric AS total_amount,
     COUNT(t.id) AS transaction_count
 FROM transactions t
-JOIN categories c ON t.category_id = c.id
+JOIN categories c ON t.category_id = c.id AND c.user_id = t.user_id
 WHERE t.user_id = $1 
   AND t.type = 'EXPENSE'
   AND t.transaction_date >= $2 
