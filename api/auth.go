@@ -48,6 +48,14 @@ func (s *Server) setOAuthStateCookie(ctx *gin.Context, value string, maxAge int)
 	})
 }
 
+// googlePicture membuang URL foto yang melebihi batas; URL terpotong tidak berguna.
+func googlePicture(url string) string {
+	if clipText(url, maxURLLength) != url {
+		return ""
+	}
+	return url
+}
+
 // googleOAuthLogin godoc
 // @Summary      Login dengan Google OAuth
 // @Description  Mendapatkan URL untuk login menggunakan Google OAuth
@@ -179,8 +187,8 @@ func (s *Server) googleOAuthCallback(ctx *gin.Context) {
 		if errors.Is(err, pgx.ErrNoRows) {
 			arg := db.CreateUserParams{
 				Email:        userInfo.Email,
-				Name:         pgtype.Text{String: userInfo.Name, Valid: true},
-				AvatarUrl:    pgtype.Text{String: userInfo.Picture, Valid: true},
+				Name:         pgtype.Text{String: clipText(userInfo.Name, maxNameLength), Valid: true},
+				AvatarUrl:    pgtype.Text{String: googlePicture(userInfo.Picture), Valid: true},
 				GoogleAuthID: googleAuthID,
 			}
 

@@ -78,6 +78,31 @@ func authMiddleware(maker token.Maker) gin.HandlerFunc {
 	}
 }
 
+// requireExistingUser menolak token milik akun yang sudah dihapus, termasuk
+// akun demo yang digusur saat slot penuh. Dipasang setelah authMiddleware.
+func (s *Server) requireExistingUser() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		payload, ok := ctx.MustGet(authorizationPayloadKey).(*token.Payload)
+		if !ok {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid authorization payload"})
+			return
+		}
+
+		exists, err := s.store.UserExists(ctx.Request.Context(), payload.UserID)
+		if err != nil {
+			serverError(ctx, err)
+			ctx.Abort()
+			return
+		}
+		if !exists {
+			accountGone(ctx)
+			return
+		}
+
+		ctx.Next()
+	}
+}
+
 func requireRole(allowedRoles ...string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		payload, exists := ctx.Get(authorizationPayloadKey)
@@ -199,9 +224,7 @@ func (rl *RateLimiter) Allow(clientIP string) (bool, int, time.Time) {
 
 func RateLimitMiddleware(limiter *RateLimiter) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		clientIP := ctx.ClientIP()
-
-		allowed, remaining, resetTime := limiter.Allow(clientIP)
+		allowed, remaining, resetTime := limiter.Allow(clientGroup(ctx.ClientIP()))
 
 		ctx.Header("X-RateLimit-Limit", strconv.Itoa(limiter.rate))
 		ctx.Header("X-RateLimit-Remaining", strconv.Itoa(remaining))

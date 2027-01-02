@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -31,7 +32,7 @@ type createTransactionRequest struct {
 	Amount          string `json:"amount" binding:"required"`
 	Description     string `json:"description"`
 	TransactionDate string `json:"transaction_date" binding:"required"`
-	Type            string `json:"type" binding:"required"`
+	Type            string `json:"type" binding:"required,oneof=INCOME EXPENSE"`
 }
 
 type updateTransactionRequest struct {
@@ -40,7 +41,7 @@ type updateTransactionRequest struct {
 	// nil mempertahankan deskripsi lama, string kosong mengosongkannya.
 	Description     *string `json:"description" binding:"omitempty"`
 	TransactionDate string  `json:"transaction_date" binding:"omitempty"`
-	Type            string  `json:"type" binding:"omitempty"`
+	Type            string  `json:"type" binding:"omitempty,oneof=INCOME EXPENSE"`
 }
 
 type listTransactionsRequest struct {
@@ -128,7 +129,7 @@ func transactionsToTransactionResponses(transactions []db.ListTransactionsRow) [
 func (s *Server) checkCategoryOwnership(ctx *gin.Context, categoryID, userID int64) bool {
 	category, err := s.store.GetCategory(ctx, categoryID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("failed to validate category")))
+		serverError(ctx, fmt.Errorf("validate category: %w", err))
 		return false
 	}
 
@@ -152,6 +153,7 @@ func (s *Server) checkCategoryOwnership(ctx *gin.Context, categoryID, userID int
 // @Success      201      {object}  transactionResponse
 // @Failure      400      {object}  map[string]string  "Bad request"
 // @Failure      401      {object}  map[string]string  "Unauthorized"
+// @Failure      403      {object}  map[string]string  "Kuota transaksi akun sudah tercapai"
 // @Failure      409      {object}  map[string]string  "Transaction already exists"
 // @Failure      500      {object}  map[string]string  "Internal server error"
 // @Router       /transactions [post]
@@ -179,9 +181,12 @@ func (s *Server) createTransaction(ctx *gin.Context) {
 		categoryID = pgtype.Int8{Int64: *req.CategoryID, Valid: true}
 	}
 
-	var amount pgtype.Numeric
-	if err := amount.Scan(req.Amount); err != nil {
-		ctx.JSON(http.StatusBadRequest, util.ErrorResponse(errors.New("invalid amount format")))
+	amount, ok := parseAmount(req.Amount)
+	if !ok {
+		invalidInput(ctx, invalidAmountMessage)
+		return
+	}
+	if !checkText(ctx, "deskripsi", req.Description, maxDescriptionLength) {
 		return
 	}
 
@@ -191,16 +196,6 @@ func (s *Server) createTransaction(ctx *gin.Context) {
 		return
 	}
 	transactionDate := pgtype.Timestamptz{Time: parsedTime, Valid: true}
-
-	_, err = s.store.GetUser(ctx, authPayload.UserID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			ctx.JSON(http.StatusUnauthorized, util.ErrorResponse(errors.New("user not found, please login again")))
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("failed to validate user")))
-		return
-	}
 
 	if req.CategoryID != nil && !s.checkCategoryOwnership(ctx, *req.CategoryID, authPayload.UserID) {
 		return
@@ -215,8 +210,18 @@ func (s *Server) createTransaction(ctx *gin.Context) {
 		Type:            req.Type,
 	}
 
-	transaction, err := s.store.CreateTransaction(ctx, arg)
+	transaction, err := s.store.CreateTransactionWithinQuota(ctx, arg, transactionQuota)
 	if err != nil {
+		var quotaErr *db.QuotaError
+		if errors.As(err, &quotaErr) {
+			quotaExceeded(ctx, "transaksi", quotaErr)
+			return
+		}
+		// Akun terhapus di antara pengecekan token dan penyimpanan.
+		if errors.Is(err, pgx.ErrNoRows) {
+			accountGone(ctx)
+			return
+		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {
 			switch pgErr.Code {
@@ -228,7 +233,7 @@ func (s *Server) createTransaction(ctx *gin.Context) {
 				return
 			}
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -279,7 +284,7 @@ func (s *Server) getTransactions(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("transaction not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -328,7 +333,7 @@ func (s *Server) getTransaction(ctx *gin.Context) {
 
 	transactions, err := s.store.ListTransactions(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -376,6 +381,9 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, util.ErrorResponse(err))
 		return
 	}
+	if req.Description != nil && !checkText(ctx, "deskripsi", *req.Description, maxDescriptionLength) {
+		return
+	}
 
 	existingTransaction, err := s.store.GetTransaction(ctx, db.GetTransactionParams{
 		ID:     transactionID,
@@ -386,7 +394,7 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("transaction not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -400,14 +408,14 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 		categoryID = existingTransaction.CategoryID
 	}
 
-	var amount pgtype.Numeric
+	amount := existingTransaction.Amount
 	if req.Amount != "" {
-		if err := amount.Scan(req.Amount); err != nil {
-			ctx.JSON(http.StatusBadRequest, util.ErrorResponse(errors.New("invalid amount format")))
+		parsed, ok := parseAmount(req.Amount)
+		if !ok {
+			invalidInput(ctx, invalidAmountMessage)
 			return
 		}
-	} else {
-		amount = existingTransaction.Amount
+		amount = parsed
 	}
 
 	var transactionDate pgtype.Timestamptz
@@ -444,7 +452,7 @@ func (s *Server) updateTransaction(ctx *gin.Context) {
 
 	updatedTransaction, err := s.store.UpdateTransaction(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -495,7 +503,7 @@ func (s *Server) deleteTransaction(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("transaction not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -504,7 +512,7 @@ func (s *Server) deleteTransaction(ctx *gin.Context) {
 		UserID: authPayload.UserID,
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 

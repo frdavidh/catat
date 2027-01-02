@@ -50,8 +50,8 @@ func TestCreateCategoryAPI(t *testing.T) {
 					IconUrl: category.IconUrl,
 				}
 				store.EXPECT().
-					CreateCategory(gomock.Any(), gomock.Any()).
-					DoAndReturn(func(ctx context.Context, arg db.CreateCategoryParams) (db.CreateCategoryRow, error) {
+					CreateCategoryWithinQuota(gomock.Any(), gomock.Any(), categoryQuota).
+					DoAndReturn(func(ctx context.Context, arg db.CreateCategoryParams, _ db.Quota) (db.CreateCategoryRow, error) {
 						require.Equal(t, expectedArg.UserID, arg.UserID)
 						require.Equal(t, expectedArg.Name, arg.Name)
 						require.Equal(t, expectedArg.Type, arg.Type)
@@ -75,7 +75,7 @@ func TestCreateCategoryAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
-					CreateCategory(gomock.Any(), gomock.Any()).
+					CreateCategoryWithinQuota(gomock.Any(), gomock.Any(), categoryQuota).
 					Times(0)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
@@ -95,7 +95,7 @@ func TestCreateCategoryAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
-					CreateCategory(gomock.Any(), gomock.Any()).
+					CreateCategoryWithinQuota(gomock.Any(), gomock.Any(), categoryQuota).
 					Times(1).
 					Return(db.CreateCategoryRow{}, sql.ErrConnDone)
 			},
@@ -115,7 +115,7 @@ func TestCreateCategoryAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
-					CreateCategory(gomock.Any(), gomock.Any()).
+					CreateCategoryWithinQuota(gomock.Any(), gomock.Any(), categoryQuota).
 					Times(0)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {

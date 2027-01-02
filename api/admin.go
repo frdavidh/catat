@@ -100,6 +100,10 @@ func (s *Server) listUsers(ctx *gin.Context) {
 		return
 	}
 
+	if !checkText(ctx, "pencarian", req.Search, maxNameLength) {
+		return
+	}
+
 	if req.Page == 0 {
 		req.Page = 1
 	}
@@ -120,7 +124,7 @@ func (s *Server) listUsers(ctx *gin.Context) {
 			Offset:  offset,
 		})
 		if searchErr != nil {
-			ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(searchErr))
+			serverError(ctx, searchErr)
 			return
 		}
 
@@ -142,14 +146,14 @@ func (s *Server) listUsers(ctx *gin.Context) {
 			Offset: offset,
 		})
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+			serverError(ctx, err)
 			return
 		}
 	}
 
 	totalCount, err := s.store.CountUsers(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -203,7 +207,7 @@ func (s *Server) getUserByID(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -254,7 +258,7 @@ func (s *Server) updateUserRole(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -291,13 +295,13 @@ func (s *Server) deleteUserByAdmin(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
 	err = s.store.DeleteUser(ctx, id)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -325,7 +329,7 @@ type adminStatsResponse struct {
 func (s *Server) getAdminStats(ctx *gin.Context) {
 	totalUsers, err := s.store.CountUsers(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 

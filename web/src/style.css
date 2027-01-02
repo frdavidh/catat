@@ -228,6 +228,7 @@ input[type='date'].input { min-height: 50px; }
 .field { display: block; }
 .field > span, .field > label, .field > legend, .field-head legend { display: block; margin-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--muted); }
 .field > .field-error { margin-top: 4px; }
+.char-count { margin-top: 4px; text-align: right; }
 .field-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .field-head legend { float: left; margin: 0; }
 .field-head + * { clear: both; }
@@ -394,6 +395,10 @@ th.number, td.number { text-align: right; }
 .logout { margin-top: 32px; }
 .logout .card { border-color: rgb(239 68 68 / 0.2); }
 .logout .actions { margin-top: 16px; }
+
+.quota { margin-bottom: 24px; }
+.quota-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.quota-row dd { text-align: right; }
 
 /* Navigasi bawah */
 .bottom-nav { position: fixed; inset: auto 0 0; z-index: 30; padding-bottom: env(safe-area-inset-bottom, 16px); border-top: 1px solid var(--border); background: var(--bar); backdrop-filter: blur(16px); }

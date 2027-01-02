@@ -97,21 +97,68 @@ func TestCreateDemoAccountClientLimit(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestCreateDemoAccountCapacity(t *testing.T) {
+func TestCreateDemoAccountEvictsOldestWhenFull(t *testing.T) {
+	ctx := context.Background()
 	now := time.Now()
-	active, err := testStore.(*SQLStore).CountActiveDemoAccounts(context.Background(), pgtype.Timestamptz{Time: now, Valid: true})
+
+	// Dibuat hampir 24 jam lalu, jadi ini akun aktif tertua di database tes.
+	oldest := newDemoParams(now.Add(-24*time.Hour + time.Minute))
+	oldest.MaxPerClient = 1
+	first, err := testStore.CreateDemoAccount(ctx, oldest)
+	require.NoError(t, err)
+	second, err := testStore.CreateDemoAccount(ctx, newDemoParams(now.Add(-23*time.Hour)))
+	require.NoError(t, err)
+
+	active, err := testStore.(*SQLStore).CountActiveDemoAccounts(ctx, pgtype.Timestamptz{Time: now, Valid: true})
 	require.NoError(t, err)
 
 	arg := newDemoParams(now)
-	arg.MaxActive = active + 1
-
-	_, err = testStore.CreateDemoAccount(context.Background(), arg)
+	arg.MaxActive = active
+	third, err := testStore.CreateDemoAccount(ctx, arg)
 	require.NoError(t, err)
 
-	other := newDemoParams(now)
-	other.MaxActive = arg.MaxActive
-	_, err = testStore.CreateDemoAccount(context.Background(), other)
-	require.ErrorIs(t, err, ErrDemoCapacity)
+	_, err = testStore.GetUser(ctx, first.ID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	categories, transactions := listDemoData(t, first.ID)
+	require.Empty(t, categories)
+	require.Empty(t, transactions)
+
+	for _, id := range []int64{second.ID, third.ID} {
+		_, err = testStore.GetUser(ctx, id)
+		require.NoError(t, err)
+	}
+
+	after, err := testStore.(*SQLStore).CountActiveDemoAccounts(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	require.NoError(t, err)
+	require.Equal(t, active, after)
+
+	// Digusur tidak mengembalikan jatah klien.
+	again := oldest
+	again.Now = now
+	_, err = testStore.CreateDemoAccount(ctx, again)
+	require.ErrorIs(t, err, ErrDemoClientLimit)
+}
+
+func TestCreateDemoAccountEvictsDownToLoweredLimit(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+
+	first, err := testStore.CreateDemoAccount(ctx, newDemoParams(now))
+	require.NoError(t, err)
+
+	arg := newDemoParams(now)
+	arg.MaxActive = 1
+	last, err := testStore.CreateDemoAccount(ctx, arg)
+	require.NoError(t, err)
+
+	active, err := testStore.(*SQLStore).CountActiveDemoAccounts(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), active)
+
+	_, err = testStore.GetUser(ctx, first.ID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	_, err = testStore.GetUser(ctx, last.ID)
+	require.NoError(t, err)
 }
 
 func TestCreateDemoAccountConcurrentLimit(t *testing.T) {

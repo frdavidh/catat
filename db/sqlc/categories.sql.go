@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countCategoryRows = `-- name: CountCategoryRows :one
+SELECT COUNT(*) FROM categories WHERE user_id = $1
+`
+
+// Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+func (q *Queries) CountCategoryRows(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countCategoryRows, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (user_id, name, type, icon_url)
 VALUES ($1, $2, $3, $4)

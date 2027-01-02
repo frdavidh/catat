@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"time"
 
@@ -12,12 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-var (
-	// ErrDemoClientLimit: satu klien sudah mencapai batas akun demo.
-	ErrDemoClientLimit = errors.New("demo account limit reached for this client")
-	// ErrDemoCapacity: jumlah akun demo aktif sudah penuh.
-	ErrDemoCapacity = errors.New("demo account capacity reached")
-)
+// ErrDemoClientLimit: satu klien sudah mencapai batas akun demo.
+var ErrDemoClientLimit = errors.New("demo account limit reached for this client")
 
 type CreateDemoAccountParams struct {
 	// ClientKey adalah identitas klien yang sudah di-hash, bukan IP mentah.
@@ -54,12 +51,8 @@ func (store *SQLStore) CreateDemoAccount(ctx context.Context, arg CreateDemoAcco
 			return ErrDemoClientLimit
 		}
 
-		active, err := q.CountActiveDemoAccounts(ctx, now)
-		if err != nil {
-			return fmt.Errorf("count active demo accounts: %w", err)
-		}
-		if active >= arg.MaxActive {
-			return ErrDemoCapacity
+		if err := evictDemoAccounts(ctx, q, now, arg.MaxActive); err != nil {
+			return err
 		}
 
 		// Tanpa google_auth_id, akun ini tidak bisa dimasuki lewat OAuth.
@@ -116,6 +109,35 @@ func (store *SQLStore) CreateDemoAccount(ctx context.Context, arg CreateDemoAcco
 	}
 
 	return user, nil
+}
+
+// evictDemoAccounts menghapus akun demo tertua sampai tersisa tempat untuk satu
+// akun baru. Catatan di demo_accounts dibiarkan sampai kedaluwarsa, supaya jatah
+// per klien tidak kembali gara-gara penggusuran.
+func evictDemoAccounts(ctx context.Context, q *Queries, now pgtype.Timestamptz, maxActive int64) error {
+	active, err := q.CountActiveDemoAccounts(ctx, now)
+	if err != nil {
+		return fmt.Errorf("count active demo accounts: %w", err)
+	}
+	excess := active - maxActive + 1
+	if excess <= 0 {
+		return nil
+	}
+
+	ids, err := q.ListOldestDemoUsers(ctx, ListOldestDemoUsersParams{
+		Now:     now,
+		MaxRows: int32(min(excess, math.MaxInt32)),
+	})
+	if err != nil {
+		return fmt.Errorf("list oldest demo users: %w", err)
+	}
+	if err := q.DeleteUsersByIDs(ctx, ids); err != nil {
+		return fmt.Errorf("evict demo users: %w", err)
+	}
+	if err := q.DeleteCategoriesByUserIDs(ctx, ids); err != nil {
+		return fmt.Errorf("evict demo categories: %w", err)
+	}
+	return nil
 }
 
 // PurgeExpiredDemoAccounts menghapus akun demo kedaluwarsa beserta transaksi dan

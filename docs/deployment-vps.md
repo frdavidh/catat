@@ -25,6 +25,10 @@ dipindah setelah data siap.
 ## 1. Prasyarat
 
 - VPS Ubuntu 24.04 LTS (paket Nginx-nya versi 1.24).
+- CPU **amd64** (x86_64) atau **arm64**; cek dengan `dpkg --print-architecture`.
+  `Dockerfile` mengikuti arsitektur build (`TARGETARCH`), mengunduh binary
+  `migrate` yang sesuai, dan memverifikasi SHA-256-nya. Arsitektur lain, atau
+  checksum yang tidak cocok, menghentikan build.
 - Record DNS `A` domain menunjuk ke IP VPS. Tambahkan `AAAA` hanya bila IPv6 VPS
   sudah berfungsi. Bila memindahkan aplikasi yang sedang berjalan, ubah DNS
   saat langkah 8, bukan sekarang.
@@ -137,10 +141,13 @@ diatur. Bila subnetnya bentrok dengan jaringan lain, ganti `CATAT_SUBNET` dan
 cd /opt/catat
 sed -i "s/^CATAT_VERSION=.*/CATAT_VERSION=$(git rev-parse --short HEAD)/" .env
 docker compose config --quiet    # gagal bila ada env wajib yang kosong
-docker compose up -d --build
-docker compose ps                # keduanya harus healthy
+docker compose up -d --build --wait    # selesai setelah keduanya healthy
+docker compose ps
 curl -s http://127.0.0.1:3000/health
 ```
+
+Tanpa `--wait`, `curl` bisa gagal hanya karena API belum selesai start. Bila
+`--wait` gagal, lihat `docker compose logs api`.
 
 **Migrasi** jalan otomatis setiap container API start (`start.sh`), sebelum
 server menyala. Cek hasilnya:
@@ -171,11 +178,16 @@ sudo certbot certonly --webroot -w /var/www/html -d catat.franklidavidh.id \
   --deploy-hook "systemctl reload nginx"
 
 sudo cp /opt/catat/deploy/nginx/catat.conf /etc/nginx/sites-available/catat
-# Bila domain atau API_PORT berbeda, sunting dulu file itu.
+# Bila domain atau API_PORT berbeda, sunting SALINANNYA:
+#   sudo nano /etc/nginx/sites-available/catat
 sudo ln -s /etc/nginx/sites-available/catat /etc/nginx/sites-enabled/catat
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot renew --dry-run
 ```
+
+Yang disunting selalu salinan di `/etc/nginx/sites-available/catat`, bukan
+`/opt/catat/deploy/nginx/catat.conf`. Nginx tidak membaca file di repo, dan
+perubahan di sana membuat `git pull` berikutnya gagal.
 
 Bila ada CDN atau proxy lain di depan Nginx, IP yang terbaca adalah IP proxy
 itu; atur modul `realip` Nginx dulu.
@@ -192,26 +204,80 @@ curl -s -o /dev/null -w '%{http_code}\n' https://catat.franklidavidh.id/api/swag
 Lalu di browser: login Google, tambah satu transaksi, buka dashboard. Dari
 komputer lain, `http://<IP-VPS>:3000` dan port `5432` harus tidak bisa dibuka.
 
-Untuk memastikan IP asli terbaca, buka situsnya lalu lihat
-`docker compose logs --tail 5 api`: kolom IP harus berisi IP publikmu, bukan
-`172.30.57.1`.
+### IP asli klien
 
-## 10. DEMO_MODE
+Rate limit dan batas akun demo bergantung pada IP klien yang benar. Membuka
+situs saja tidak cukup untuk mengeceknya: halaman web dilayani Nginx tanpa
+melewati API, dan healthcheck container menambah baris log dari `127.0.0.1`.
+Kirim request yang mudah dicari, dari komputermu (bukan dari VPS):
+
+```sh
+curl -s https://catat.franklidavidh.id/api/cek-ip
+curl -s -H 'X-Forwarded-For: 192.0.2.1' https://catat.franklidavidh.id/api/cek-ip-palsu
+```
+
+Keduanya menjawab 404, itu wajar. Lalu di VPS:
+
+```sh
+docker compose logs --since 5m api | grep cek-ip
+sudo grep cek-ip /var/log/nginx/access.log
+```
+
+Kedua baris di log API harus berisi IP publik komputermu, sama dengan yang di
+log Nginx. Bila yang muncul:
+
+| IP di log API | Artinya |
+| --- | --- |
+| `172.30.57.1` (gateway) | `TRUSTED_PROXIES` dan gateway compose tidak cocok. |
+| `192.0.2.1` | Header kiriman klien diteruskan: periksa baris `proxy_set_header X-Forwarded-For $remote_addr;`. |
+| IP CDN atau proxy lain | Atur modul `realip` Nginx. |
+
+## 10. Admin pertama
+
+Tidak ada admin bawaan. Login sekali dengan Google, lalu jadikan akunmu admin
+(ganti emailnya):
+
+```sh
+cd /opt/catat
+docker compose exec postgres psql -U catat -d catat -c \
+  "update users set role = 'ADMIN' where email = 'kamu@gmail.com' returning id, email, role"
+```
+
+Hasilnya harus satu baris. `UPDATE 0` berarti email itu belum pernah login.
+Setelah itu **keluar dan masuk lagi**, karena role dibaca dari token. Admin
+berikutnya bisa diangkat dari halaman `/admin/users`. Menurunkan role baru
+berlaku setelah token lama kedaluwarsa (`ACCESS_TOKEN_DURATION`); menghapus
+akun berlaku seketika.
+
+## 11. DEMO_MODE
 
 `DEMO_MODE=true` menambahkan akun demo tanpa login (`POST /api/users/demo`):
-siapa pun bisa membuat akun sementara 24 jam. Pembatasnya
-`DEMO_MAX_ACTIVE_ACCOUNTS` dan `DEMO_MAX_ACCOUNTS_PER_IP`, plus rate limit 100
-request per menit per IP.
+siapa pun bisa membuat akun sementara 24 jam. Pembatasnya:
+
+| Pembatas | Nilai |
+| --- | --- |
+| Akun demo aktif (`DEMO_MAX_ACTIVE_ACCOUNTS`) | 200. Bila penuh, akun **tertua dihapus** beserta datanya; pemiliknya diarahkan ke halaman masuk. |
+| Akun demo per IP per 24 jam (`DEMO_MAX_ACCOUNTS_PER_IP`) | 10. IPv6 dihitung per /64. |
+| Transaksi per akun | Demo 300, Google 10.000. |
+| Kategori per akun | Demo 30, Google 100. |
+| Panjang isian | Deskripsi 500, nama 100, URL 2048 karakter. |
+| Rate limit API | 100 request per menit per IP (IPv6 per /64). |
+| Nginx, `/api/` | 10 request per detik per IP, lonjakan 40. |
+| Nginx, pembuatan akun demo | 6 per menit per IP, lonjakan 5. |
+| Ukuran body request | 8 KB. |
+
+Kuota menghitung juga data yang sudah dihapus, karena tetap tersimpan. Angka
+kuota dan panjang isian ada di `api/limits.go`.
 
 Setelah mengubah `.env`:
 
 ```sh
-docker compose up -d api
+docker compose up -d --wait api
 ```
 
 Bila `false`, tombol "Coba akun demo" menampilkan "Mode demo tidak tersedia".
 
-## 11. Backup dan restore
+## 12. Backup dan restore
 
 ### Backup
 
@@ -246,7 +312,7 @@ docker compose start api
 
 Sesekali coba restore di mesin lain, agar ketahuan bila backupnya bermasalah.
 
-## 12. Update
+## 13. Update
 
 ```sh
 cd /opt/catat
@@ -254,21 +320,28 @@ sh deploy/backup.sh
 grep '^CATAT_VERSION=' .env          # catat versi lama, untuk rollback
 git pull --ff-only
 sed -i "s/^CATAT_VERSION=.*/CATAT_VERSION=$(git rev-parse --short HEAD)/" .env
-docker compose up -d --build
+docker compose up -d --build --wait
 sh deploy/build-web.sh
 docker compose ps
 curl -s http://127.0.0.1:3000/health
 ```
 
-Ada jeda beberapa detik saat container API diganti. Bila `catat.conf` berubah,
-salin ulang lalu `sudo nginx -t && sudo systemctl reload nginx` (sunting lagi
-bila sebelumnya domain atau port diubah).
+Ada jeda beberapa detik saat container API diganti. Bila `catat.conf` di repo
+berubah, bandingkan dengan salinan yang aktif, salin ulang, lalu sunting lagi
+**salinannya** bila sebelumnya domain atau port diubah:
+
+```sh
+diff /etc/nginx/sites-available/catat deploy/nginx/catat.conf
+sudo cp /etc/nginx/sites-available/catat /etc/nginx/catat.conf.lama
+sudo cp deploy/nginx/catat.conf /etc/nginx/sites-available/catat
+sudo nginx -t && sudo systemctl reload nginx
+```
 
 Image dan rilis web lama menumpuk. Hapus yang sudah tidak diperlukan dengan
 `docker image rm catat-api:<versi>` dan dengan menghapus folder di
 `/var/www/catat/releases`.
 
-## 13. Rollback
+## 14. Rollback
 
 ### Web
 
@@ -290,7 +363,7 @@ git diff --stat <versi-lama> <versi-baru> -- db/migration
 
 ```sh
 sed -i "s/^CATAT_VERSION=.*/CATAT_VERSION=<versi-lama>/" .env
-docker compose up -d --no-build api
+docker compose up -d --no-build --wait api
 ```
 
 **Ada migrasi baru:** image lama tidak mengenal versi skema yang lebih tinggi
@@ -305,14 +378,14 @@ docker compose stop api
 docker compose run --rm --no-deps --entrypoint sh api -c \
   '/app/migrate -path /app/db/migration -database "$DB_SOURCE" down 1'
 sed -i "s/^CATAT_VERSION=.*/CATAT_VERSION=<versi-lama>/" .env
-docker compose up -d --no-build api
+docker compose up -d --no-build --wait api
 ```
 
 Alternatifnya, restore backup yang dibuat tepat sebelum update (transaksi
 sesudahnya hilang).
 
 `--no-build` memakai image yang masih ada di server. Bila sudah terhapus:
-`git checkout <versi-lama> && docker compose up -d --build api`, lalu kembali ke
+`git checkout <versi-lama> && docker compose up -d --build --wait api`, lalu kembali ke
 `git checkout main` setelah diperbaiki.
 
 ## Memindahkan data lama
@@ -381,4 +454,7 @@ Karena `TOKEN_SYMMETRIC_KEY` baru, user lama perlu login ulang; datanya tetap.
 | `redirect_uri_mismatch` dari Google | Redirect URI di console harus sama persis dengan `APP_URL` + `/api/users/google/callback`. |
 | "Sesi login tidak valid" | Buka situs lewat domain di `APP_URL`, bukan IP atau `www`. |
 | Semua pengunjung kena `429` bersamaan | Log API menunjukkan IP `172.30.57.1`: `TRUSTED_PROXIES` dan gateway tidak cocok. |
+| `429` untuk satu pengunjung | Rate limit bekerja. Log Nginx menyebut `limiting requests` bila Nginx yang menolak. |
+| `413` saat menyimpan | Body melebihi `client_max_body_size 8k`. |
+| Build berhenti di `sha256sum` | Unduhan `migrate` rusak atau tidak sesuai checksum di `Dockerfile`. Jangan dilewati; cek koneksi lalu ulangi. |
 | Subnet bentrok saat `up` | Ganti `CATAT_SUBNET` dan `CATAT_GATEWAY`. |

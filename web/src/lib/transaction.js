@@ -47,9 +47,10 @@ export function categoryOptions(categories, type, original) {
 export function validateForm(form, original) {
   const errors = {}
   if (!parseAmount(form.amount)) {
-    errors.amount = form.amount.trim()
-      ? 'Isi jumlah lebih dari 0, contoh: 50.000 atau 12.500,50.'
-      : 'Masukkan nominal'
+    const digits = form.amount.split(',')[0].replace(/\D/g, '').replace(/^0+/, '')
+    if (!form.amount.trim()) errors.amount = 'Masukkan nominal'
+    else if (digits.length > 15) errors.amount = 'Nominal paling banyak 15 digit.'
+    else errors.amount = 'Isi jumlah lebih dari 0, contoh: 50.000 atau 12.500,50.'
   }
   if (!form.date) errors.date = 'Pilih tanggal.'
   // Tanpa kategori baru, server mempertahankan kategori dari jenis sebelumnya.

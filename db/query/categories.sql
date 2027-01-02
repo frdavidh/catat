@@ -26,3 +26,7 @@ RETURNING id, user_id, name, type, icon_url, created_at, updated_at;
 -- name: DeleteCategory :exec
 UPDATE categories SET deleted_at = NOW()
 WHERE id = $1 AND user_id = $2;
+
+-- name: CountCategoryRows :one
+-- Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+SELECT COUNT(*) FROM categories WHERE user_id = $1;

@@ -5,6 +5,7 @@ import AdminNav from '../components/AdminNav.vue'
 import AppIcon from '../components/AppIcon.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import { formatDate } from '../lib/format.js'
+import { NAME_MAX } from '../lib/limits.js'
 
 const LIMIT = 20
 
@@ -109,7 +110,7 @@ onMounted(() => {
         <div class="affix">
           <span><AppIcon name="search" /></span>
           <input v-model="search" class="input" type="search" placeholder="Cari nama atau email..."
-            aria-label="Cari nama atau email" />
+            aria-label="Cari nama atau email" :maxlength="NAME_MAX" />
         </div>
         <button type="submit" class="btn btn-primary">Cari</button>
       </form>

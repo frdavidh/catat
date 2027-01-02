@@ -183,15 +183,11 @@ func TestCreateTransactionAPI(t *testing.T) {
 	rejectCategory := func(id int64, row db.GetCategoryRow, err error) func(store *mockdb.MockStore) {
 		return func(store *mockdb.MockStore) {
 			store.EXPECT().
-				GetUser(gomock.Any(), user.ID).
-				Times(1).
-				Return(userToGetUserRow(user), nil)
-			store.EXPECT().
 				GetCategory(gomock.Any(), id).
 				Times(1).
 				Return(row, err)
 			store.EXPECT().
-				CreateTransaction(gomock.Any(), gomock.Any()).
+				CreateTransactionWithinQuota(gomock.Any(), gomock.Any(), transactionQuota).
 				Times(0)
 		}
 	}
@@ -217,18 +213,13 @@ func TestCreateTransactionAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
-					GetUser(gomock.Any(), user.ID).
-					Times(1).
-					Return(userToGetUserRow(user), nil)
-
-				store.EXPECT().
 					GetCategory(gomock.Any(), categoryID).
 					Times(1).
 					Return(db.GetCategoryRow(category), nil)
 
 				store.EXPECT().
-					CreateTransaction(gomock.Any(), gomock.Any()).
-					DoAndReturn(func(ctx context.Context, arg db.CreateTransactionParams) (db.CreateTransactionRow, error) {
+					CreateTransactionWithinQuota(gomock.Any(), gomock.Any(), transactionQuota).
+					DoAndReturn(func(ctx context.Context, arg db.CreateTransactionParams, _ db.Quota) (db.CreateTransactionRow, error) {
 						require.Equal(t, user.ID, arg.UserID)
 						require.True(t, arg.CategoryID.Valid)
 						require.Equal(t, categoryID, arg.CategoryID.Int64)
@@ -273,7 +264,7 @@ func TestCreateTransactionAPI(t *testing.T) {
 					GetUser(gomock.Any(), gomock.Any()).
 					Times(0)
 				store.EXPECT().
-					CreateTransaction(gomock.Any(), gomock.Any()).
+					CreateTransactionWithinQuota(gomock.Any(), gomock.Any(), transactionQuota).
 					Times(0)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
@@ -294,17 +285,12 @@ func TestCreateTransactionAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().
-					GetUser(gomock.Any(), user.ID).
-					Times(1).
-					Return(userToGetUserRow(user), nil)
-
-				store.EXPECT().
 					GetCategory(gomock.Any(), categoryID).
 					Times(1).
 					Return(db.GetCategoryRow(category), nil)
 
 				store.EXPECT().
-					CreateTransaction(gomock.Any(), gomock.Any()).
+					CreateTransactionWithinQuota(gomock.Any(), gomock.Any(), transactionQuota).
 					Times(1).
 					Return(db.CreateTransactionRow{}, sql.ErrConnDone)
 			},
@@ -358,7 +344,7 @@ func TestCreateTransactionAPI(t *testing.T) {
 					GetUser(gomock.Any(), gomock.Any()).
 					Times(0)
 				store.EXPECT().
-					CreateTransaction(gomock.Any(), gomock.Any()).
+					CreateTransactionWithinQuota(gomock.Any(), gomock.Any(), transactionQuota).
 					Times(0)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {

@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import { clearUser, handlers, session, state } from './client.js'
 import { completeOAuth } from './lib/callback.js'
+import { expiredNotice } from './lib/session.js'
 import { applyTheme, savedTheme } from './lib/theme.js'
 import { createAppRouter } from './router.js'
 import './style.css'
@@ -20,9 +21,11 @@ if (window.location.pathname === '/auth/callback') {
 const router = createAppRouter()
 
 handlers.unauthorized = () => {
+  // Beberapa request bisa gagal sekaligus; pesan dari yang pertama dipertahankan.
+  if (state.session) state.notice = expiredNotice(state.session)
+  state.notice ||= expiredNotice()
   state.session = null
   clearUser()
-  state.notice = 'Sesi berakhir. Silakan masuk lagi.'
   router.replace({ name: 'login' })
 }
 

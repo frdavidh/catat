@@ -25,6 +25,10 @@ type Server struct {
 	store      db.Store
 	tokenMaker token.Maker
 	router     *gin.Engine
+
+	// demoSlot dan demoQueueWait membatasi pembuatan akun demo; lihat createDemoAccount.
+	demoSlot      chan struct{}
+	demoQueueWait time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -71,6 +75,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		store:      store,
 		tokenMaker: tokenMaker,
 		router:     Router,
+
+		demoSlot:      make(chan struct{}, 1),
+		demoQueueWait: defaultDemoQueueWait,
 	}
 
 	server.setupRoutes()
@@ -105,7 +112,7 @@ func (s *Server) setupRoutes() {
 		s.router.POST("/users/demo", s.createDemoAccount)
 	}
 
-	authRoutes := s.router.Group("/").Use(authMiddleware(s.tokenMaker))
+	authRoutes := s.router.Group("/").Use(authMiddleware(s.tokenMaker), s.requireExistingUser())
 	{
 		authRoutes.POST("/categories", s.createCategory)
 		authRoutes.GET("/categories", s.getCategory)
@@ -121,6 +128,7 @@ func (s *Server) setupRoutes() {
 		authRoutes.DELETE("/transactions/:id", s.deleteTransaction)
 
 		authRoutes.GET("/user", s.getUser)
+		authRoutes.GET("/user/quota", s.getQuota)
 		authRoutes.PUT("/user", s.updateUser)
 		authRoutes.DELETE("/user", s.deleteUser)
 
@@ -130,7 +138,7 @@ func (s *Server) setupRoutes() {
 		authRoutes.GET("/dashboard/daily-expense-trend", s.getDailyExpenseTrend)
 	}
 
-	adminRoutes := s.router.Group("/admin").Use(authMiddleware(s.tokenMaker), requireRole(RoleAdmin))
+	adminRoutes := s.router.Group("/admin").Use(authMiddleware(s.tokenMaker), requireRole(RoleAdmin), s.requireExistingUser())
 	{
 		adminRoutes.GET("/categories", s.getCategory)
 		adminRoutes.GET("/users", s.listUsers)

@@ -52,6 +52,21 @@ func (mr *MockStoreMockRecorder) CountActiveDemoAccounts(arg0, arg1 interface{})
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountActiveDemoAccounts", reflect.TypeOf((*MockStore)(nil).CountActiveDemoAccounts), arg0, arg1)
 }
 
+// CountCategoryRows mocks base method.
+func (m *MockStore) CountCategoryRows(arg0 context.Context, arg1 int64) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountCategoryRows", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountCategoryRows indicates an expected call of CountCategoryRows.
+func (mr *MockStoreMockRecorder) CountCategoryRows(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCategoryRows", reflect.TypeOf((*MockStore)(nil).CountCategoryRows), arg0, arg1)
+}
+
 // CountDemoAccountsByClient mocks base method.
 func (m *MockStore) CountDemoAccountsByClient(arg0 context.Context, arg1 db.CountDemoAccountsByClientParams) (int64, error) {
 	m.ctrl.T.Helper()
@@ -65,6 +80,21 @@ func (m *MockStore) CountDemoAccountsByClient(arg0 context.Context, arg1 db.Coun
 func (mr *MockStoreMockRecorder) CountDemoAccountsByClient(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountDemoAccountsByClient", reflect.TypeOf((*MockStore)(nil).CountDemoAccountsByClient), arg0, arg1)
+}
+
+// CountTransactionRows mocks base method.
+func (m *MockStore) CountTransactionRows(arg0 context.Context, arg1 int64) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountTransactionRows", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountTransactionRows indicates an expected call of CountTransactionRows.
+func (mr *MockStoreMockRecorder) CountTransactionRows(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountTransactionRows", reflect.TypeOf((*MockStore)(nil).CountTransactionRows), arg0, arg1)
 }
 
 // CountUsers mocks base method.
@@ -95,6 +125,21 @@ func (m *MockStore) CreateCategory(arg0 context.Context, arg1 db.CreateCategoryP
 func (mr *MockStoreMockRecorder) CreateCategory(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateCategory", reflect.TypeOf((*MockStore)(nil).CreateCategory), arg0, arg1)
+}
+
+// CreateCategoryWithinQuota mocks base method.
+func (m *MockStore) CreateCategoryWithinQuota(arg0 context.Context, arg1 db.CreateCategoryParams, arg2 db.Quota) (db.CreateCategoryRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateCategoryWithinQuota", arg0, arg1, arg2)
+	ret0, _ := ret[0].(db.CreateCategoryRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateCategoryWithinQuota indicates an expected call of CreateCategoryWithinQuota.
+func (mr *MockStoreMockRecorder) CreateCategoryWithinQuota(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateCategoryWithinQuota", reflect.TypeOf((*MockStore)(nil).CreateCategoryWithinQuota), arg0, arg1, arg2)
 }
 
 // CreateDefaultCategories mocks base method.
@@ -155,6 +200,21 @@ func (mr *MockStoreMockRecorder) CreateTransaction(arg0, arg1 interface{}) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateTransaction", reflect.TypeOf((*MockStore)(nil).CreateTransaction), arg0, arg1)
 }
 
+// CreateTransactionWithinQuota mocks base method.
+func (m *MockStore) CreateTransactionWithinQuota(arg0 context.Context, arg1 db.CreateTransactionParams, arg2 db.Quota) (db.CreateTransactionRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateTransactionWithinQuota", arg0, arg1, arg2)
+	ret0, _ := ret[0].(db.CreateTransactionRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateTransactionWithinQuota indicates an expected call of CreateTransactionWithinQuota.
+func (mr *MockStoreMockRecorder) CreateTransactionWithinQuota(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateTransactionWithinQuota", reflect.TypeOf((*MockStore)(nil).CreateTransactionWithinQuota), arg0, arg1, arg2)
+}
+
 // CreateUser mocks base method.
 func (m *MockStore) CreateUser(arg0 context.Context, arg1 db.CreateUserParams) (db.CreateUserRow, error) {
 	m.ctrl.T.Helper()
@@ -168,6 +228,20 @@ func (m *MockStore) CreateUser(arg0 context.Context, arg1 db.CreateUserParams) (
 func (mr *MockStoreMockRecorder) CreateUser(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateUser", reflect.TypeOf((*MockStore)(nil).CreateUser), arg0, arg1)
+}
+
+// DeleteCategoriesByUserIDs mocks base method.
+func (m *MockStore) DeleteCategoriesByUserIDs(arg0 context.Context, arg1 []int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteCategoriesByUserIDs", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteCategoriesByUserIDs indicates an expected call of DeleteCategoriesByUserIDs.
+func (mr *MockStoreMockRecorder) DeleteCategoriesByUserIDs(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCategoriesByUserIDs", reflect.TypeOf((*MockStore)(nil).DeleteCategoriesByUserIDs), arg0, arg1)
 }
 
 // DeleteCategory mocks base method.
@@ -253,6 +327,20 @@ func (m *MockStore) DeleteUser(arg0 context.Context, arg1 int64) error {
 func (mr *MockStoreMockRecorder) DeleteUser(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUser", reflect.TypeOf((*MockStore)(nil).DeleteUser), arg0, arg1)
+}
+
+// DeleteUsersByIDs mocks base method.
+func (m *MockStore) DeleteUsersByIDs(arg0 context.Context, arg1 []int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteUsersByIDs", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteUsersByIDs indicates an expected call of DeleteUsersByIDs.
+func (mr *MockStoreMockRecorder) DeleteUsersByIDs(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUsersByIDs", reflect.TypeOf((*MockStore)(nil).DeleteUsersByIDs), arg0, arg1)
 }
 
 // GetCategoriesByUser mocks base method.
@@ -435,6 +523,36 @@ func (mr *MockStoreMockRecorder) GetUserByGoogleAuthID(arg0, arg1 interface{}) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserByGoogleAuthID", reflect.TypeOf((*MockStore)(nil).GetUserByGoogleAuthID), arg0, arg1)
 }
 
+// IsDemoUser mocks base method.
+func (m *MockStore) IsDemoUser(arg0 context.Context, arg1 int64) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "IsDemoUser", arg0, arg1)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// IsDemoUser indicates an expected call of IsDemoUser.
+func (mr *MockStoreMockRecorder) IsDemoUser(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsDemoUser", reflect.TypeOf((*MockStore)(nil).IsDemoUser), arg0, arg1)
+}
+
+// ListOldestDemoUsers mocks base method.
+func (m *MockStore) ListOldestDemoUsers(arg0 context.Context, arg1 db.ListOldestDemoUsersParams) ([]int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListOldestDemoUsers", arg0, arg1)
+	ret0, _ := ret[0].([]int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListOldestDemoUsers indicates an expected call of ListOldestDemoUsers.
+func (mr *MockStoreMockRecorder) ListOldestDemoUsers(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListOldestDemoUsers", reflect.TypeOf((*MockStore)(nil).ListOldestDemoUsers), arg0, arg1)
+}
+
 // ListTransactions mocks base method.
 func (m *MockStore) ListTransactions(arg0 context.Context, arg1 db.ListTransactionsParams) ([]db.ListTransactionsRow, error) {
 	m.ctrl.T.Helper()
@@ -477,6 +595,21 @@ func (m *MockStore) LockDemoAccounts(arg0 context.Context) error {
 func (mr *MockStoreMockRecorder) LockDemoAccounts(arg0 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockDemoAccounts", reflect.TypeOf((*MockStore)(nil).LockDemoAccounts), arg0)
+}
+
+// LockUser mocks base method.
+func (m *MockStore) LockUser(arg0 context.Context, arg1 int64) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockUser", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockUser indicates an expected call of LockUser.
+func (mr *MockStoreMockRecorder) LockUser(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockUser", reflect.TypeOf((*MockStore)(nil).LockUser), arg0, arg1)
 }
 
 // PurgeExpiredDemoAccounts mocks base method.
@@ -567,4 +700,19 @@ func (m *MockStore) UpdateUserRole(arg0 context.Context, arg1 db.UpdateUserRoleP
 func (mr *MockStoreMockRecorder) UpdateUserRole(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUserRole", reflect.TypeOf((*MockStore)(nil).UpdateUserRole), arg0, arg1)
+}
+
+// UserExists mocks base method.
+func (m *MockStore) UserExists(arg0 context.Context, arg1 int64) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UserExists", arg0, arg1)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UserExists indicates an expected call of UserExists.
+func (mr *MockStoreMockRecorder) UserExists(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UserExists", reflect.TypeOf((*MockStore)(nil).UserExists), arg0, arg1)
 }

@@ -58,7 +58,7 @@ func (s *Server) getUser(ctx *gin.Context) {
 
 	authPayload, ok := payload.(*token.Payload)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("invalid payload type")))
+		serverError(ctx, errors.New("invalid payload type"))
 		return
 	}
 
@@ -70,7 +70,7 @@ func (s *Server) getUser(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -105,6 +105,13 @@ func (s *Server) updateUser(ctx *gin.Context) {
 		return
 	}
 
+	if req.Name != nil && !checkText(ctx, "nama", *req.Name, maxNameLength) {
+		return
+	}
+	if req.AvatarUrl != nil && !checkText(ctx, "URL avatar", *req.AvatarUrl, maxURLLength) {
+		return
+	}
+
 	payload, ok := ctx.Get(authorizationPayloadKey)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, util.ErrorResponse(errors.New("authorization payload not found")))
@@ -113,7 +120,7 @@ func (s *Server) updateUser(ctx *gin.Context) {
 
 	authPayload, ok := payload.(*token.Payload)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("invalid payload type")))
+		serverError(ctx, errors.New("invalid payload type"))
 		return
 	}
 
@@ -125,7 +132,7 @@ func (s *Server) updateUser(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found to update")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -147,7 +154,7 @@ func (s *Server) updateUser(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found to update")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -175,7 +182,7 @@ func (s *Server) deleteUser(ctx *gin.Context) {
 
 	authPayload, ok := payload.(*token.Payload)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("invalid payload type")))
+		serverError(ctx, errors.New("invalid payload type"))
 		return
 	}
 
@@ -188,9 +195,60 @@ func (s *Server) deleteUser(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("user not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "user deleted successfully"})
+}
+
+type quotaUsage struct {
+	Used  int64 `json:"used"`
+	Limit int64 `json:"limit"`
+}
+
+type quotaResponse struct {
+	Demo         bool       `json:"demo"`
+	Transactions quotaUsage `json:"transactions"`
+	Categories   quotaUsage `json:"categories"`
+}
+
+// getQuota godoc
+// @Summary      Get account quota
+// @Description  Pemakaian dan batas transaksi serta kategori akun ini. Data yang sudah dihapus ikut dihitung.
+// @Tags         User
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  quotaResponse
+// @Failure      401  {object}  map[string]string  "Unauthorized"
+// @Failure      500  {object}  map[string]string  "Internal server error"
+// @Router       /user/quota [get]
+func (s *Server) getQuota(ctx *gin.Context) {
+	payload, ok := ctx.MustGet(authorizationPayloadKey).(*token.Payload)
+	if !ok {
+		serverError(ctx, errors.New("invalid payload type"))
+		return
+	}
+
+	demo, err := s.store.IsDemoUser(ctx, payload.UserID)
+	if err != nil {
+		serverError(ctx, err)
+		return
+	}
+	transactions, err := s.store.CountTransactionRows(ctx, payload.UserID)
+	if err != nil {
+		serverError(ctx, err)
+		return
+	}
+	categories, err := s.store.CountCategoryRows(ctx, payload.UserID)
+	if err != nil {
+		serverError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, quotaResponse{
+		Demo:         demo,
+		Transactions: quotaUsage{Used: transactions, Limit: transactionQuota.For(demo)},
+		Categories:   quotaUsage{Used: categories, Limit: categoryQuota.For(demo)},
+	})
 }

@@ -29,3 +29,20 @@ DELETE FROM categories WHERE user_id IN (
 
 -- name: DeleteExpiredDemoAccountRecords :exec
 DELETE FROM demo_accounts WHERE expires_at <= sqlc.arg(now);
+
+-- name: IsDemoUser :one
+SELECT EXISTS (SELECT 1 FROM demo_accounts WHERE user_id = $1);
+
+-- name: ListOldestDemoUsers :many
+SELECT d.user_id FROM demo_accounts d
+JOIN users u ON u.id = d.user_id
+WHERE d.expires_at > sqlc.arg(now)
+ORDER BY d.created_at, d.user_id
+LIMIT sqlc.arg(max_rows);
+
+-- name: DeleteUsersByIDs :exec
+-- Transaksi ikut terhapus lewat ON DELETE CASCADE.
+DELETE FROM users WHERE id = ANY(sqlc.arg(ids)::bigint[]);
+
+-- name: DeleteCategoriesByUserIDs :exec
+DELETE FROM categories WHERE user_id = ANY(sqlc.arg(ids)::bigint[]);
