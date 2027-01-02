@@ -12,13 +12,18 @@ import (
 
 type Querier interface {
 	CountActiveDemoAccounts(ctx context.Context, now pgtype.Timestamptz) (int64, error)
+	// Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+	CountCategoryRows(ctx context.Context, userID int64) (int64, error)
 	// Akun yang sudah dihapus pemiliknya tetap dihitung sampai masa berlakunya habis.
 	CountDemoAccountsByClient(ctx context.Context, arg CountDemoAccountsByClientParams) (int64, error)
+	// Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+	CountTransactionRows(ctx context.Context, userID int64) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (CreateCategoryRow, error)
 	CreateDemoAccountRecord(ctx context.Context, arg CreateDemoAccountRecordParams) error
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (CreateTransactionRow, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
+	DeleteCategoriesByUserIDs(ctx context.Context, ids []int64) error
 	DeleteCategory(ctx context.Context, arg DeleteCategoryParams) error
 	DeleteExpiredDemoAccountRecords(ctx context.Context, now pgtype.Timestamptz) error
 	DeleteExpiredDemoCategories(ctx context.Context, now pgtype.Timestamptz) error
@@ -26,6 +31,8 @@ type Querier interface {
 	DeleteExpiredDemoUsers(ctx context.Context, now pgtype.Timestamptz) (int64, error)
 	DeleteTransaction(ctx context.Context, arg DeleteTransactionParams) error
 	DeleteUser(ctx context.Context, id int64) error
+	// Transaksi ikut terhapus lewat ON DELETE CASCADE.
+	DeleteUsersByIDs(ctx context.Context, ids []int64) error
 	GetCategoriesByUser(ctx context.Context, arg GetCategoriesByUserParams) ([]GetCategoriesByUserRow, error)
 	GetCategory(ctx context.Context, id int64) (GetCategoryRow, error)
 	GetDailyExpenseTrend(ctx context.Context, arg GetDailyExpenseTrendParams) ([]GetDailyExpenseTrendRow, error)
@@ -38,15 +45,21 @@ type Querier interface {
 	GetUserBalance(ctx context.Context, userID int64) (int32, error)
 	GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error)
 	GetUserByGoogleAuthID(ctx context.Context, googleAuthID pgtype.Text) (GetUserByGoogleAuthIDRow, error)
+	IsDemoUser(ctx context.Context, userID int64) (bool, error)
+	ListOldestDemoUsers(ctx context.Context, arg ListOldestDemoUsersParams) ([]int64, error)
 	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	// Kunci sampai akhir transaksi agar cek batas dan insert tidak balapan antar replika.
 	LockDemoAccounts(ctx context.Context) error
+	// Menyerialkan pembuatan data per akun selama pengecekan kuota. NO KEY UPDATE
+	// tidak menghalangi foreign key yang merujuk baris ini.
+	LockUser(ctx context.Context, id int64) (int64, error)
 	SearchUsers(ctx context.Context, arg SearchUsersParams) ([]SearchUsersRow, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (UpdateCategoryRow, error)
 	UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) (UpdateTransactionRow, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (UpdateUserRoleRow, error)
+	UserExists(ctx context.Context, id int64) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

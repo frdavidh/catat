@@ -522,6 +522,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "403": {
+                        "description": "Kuota kategori akun sudah tercapai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "409": {
                         "description": "Category already exists",
                         "schema": {
@@ -1211,6 +1220,15 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "403": {
+                        "description": "Kuota transaksi akun sudah tercapai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "409": {
                         "description": "Transaction already exists",
                         "schema": {
@@ -1646,9 +1664,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/user/quota": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pemakaian dan batas transaksi serta kategori akun ini. Data yang sudah dihapus ikut dihitung.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get account quota",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.quotaResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/users/demo": {
             "post": {
-                "description": "Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404.",
+                "description": "Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404. Bila slot penuh, akun demo tertua dihapus.",
                 "produces": [
                     "application/json"
                 ],
@@ -1699,7 +1760,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "Akun demo aktif sudah penuh",
+                        "description": "Server sedang sibuk membuat akun demo lain",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1892,7 +1953,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "INCOME",
+                        "EXPENSE"
+                    ]
                 }
             }
         },
@@ -1969,6 +2034,31 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/api.adminUserResponse"
                     }
+                }
+            }
+        },
+        "api.quotaResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "$ref": "#/definitions/api.quotaUsage"
+                },
+                "demo": {
+                    "type": "boolean"
+                },
+                "transactions": {
+                    "$ref": "#/definitions/api.quotaUsage"
+                }
+            }
+        },
+        "api.quotaUsage": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
                 }
             }
         },
@@ -2049,7 +2139,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "INCOME",
+                        "EXPENSE"
+                    ]
                 }
             }
         },

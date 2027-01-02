@@ -64,6 +64,15 @@ func (q *Queries) CreateDemoAccountRecord(ctx context.Context, arg CreateDemoAcc
 	return err
 }
 
+const deleteCategoriesByUserIDs = `-- name: DeleteCategoriesByUserIDs :exec
+DELETE FROM categories WHERE user_id = ANY($1::bigint[])
+`
+
+func (q *Queries) DeleteCategoriesByUserIDs(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, deleteCategoriesByUserIDs, ids)
+	return err
+}
+
 const deleteExpiredDemoAccountRecords = `-- name: DeleteExpiredDemoAccountRecords :exec
 DELETE FROM demo_accounts WHERE expires_at <= $1
 `
@@ -97,6 +106,60 @@ func (q *Queries) DeleteExpiredDemoUsers(ctx context.Context, now pgtype.Timesta
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUsersByIDs = `-- name: DeleteUsersByIDs :exec
+DELETE FROM users WHERE id = ANY($1::bigint[])
+`
+
+// Transaksi ikut terhapus lewat ON DELETE CASCADE.
+func (q *Queries) DeleteUsersByIDs(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, deleteUsersByIDs, ids)
+	return err
+}
+
+const isDemoUser = `-- name: IsDemoUser :one
+SELECT EXISTS (SELECT 1 FROM demo_accounts WHERE user_id = $1)
+`
+
+func (q *Queries) IsDemoUser(ctx context.Context, userID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, isDemoUser, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listOldestDemoUsers = `-- name: ListOldestDemoUsers :many
+SELECT d.user_id FROM demo_accounts d
+JOIN users u ON u.id = d.user_id
+WHERE d.expires_at > $1
+ORDER BY d.created_at, d.user_id
+LIMIT $2
+`
+
+type ListOldestDemoUsersParams struct {
+	Now     pgtype.Timestamptz `json:"now"`
+	MaxRows int32              `json:"max_rows"`
+}
+
+func (q *Queries) ListOldestDemoUsers(ctx context.Context, arg ListOldestDemoUsersParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listOldestDemoUsers, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockDemoAccounts = `-- name: LockDemoAccounts :exec

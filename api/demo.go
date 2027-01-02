@@ -6,8 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"time"
 
@@ -20,6 +20,10 @@ const (
 	demoAccountTTL    = 24 * time.Hour
 	demoPurgeInterval = 10 * time.Minute
 
+	// Lama menunggu giliran membuat akun demo, dan batas waktu transaksinya.
+	defaultDemoQueueWait = 5 * time.Second
+	demoCreateTimeout    = 10 * time.Second
+
 	defaultDemoMaxActiveAccounts = 200
 	defaultDemoMaxAccountsPerIP  = 10
 )
@@ -31,20 +35,15 @@ type demoAccountResponse struct {
 }
 
 // demoClientKey mengubah IP klien menjadi kunci anonim untuk batas per IP.
-// IPv6 dikelompokkan per /64 karena satu pelanggan umumnya memegang satu /64 penuh.
 func (s *Server) demoClientKey(clientIP string) string {
-	if ip := net.ParseIP(clientIP); ip != nil && ip.To4() == nil {
-		clientIP = ip.Mask(net.CIDRMask(64, 128)).String()
-	}
-
 	mac := hmac.New(sha256.New, []byte(s.config.TokenSymmetricKey))
-	mac.Write([]byte("demo-client:" + clientIP))
+	mac.Write([]byte("demo-client:" + clientGroup(clientIP)))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // createDemoAccount godoc
 // @Summary      Buat akun demo
-// @Description  Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404.
+// @Description  Membuat akun sementara (24 jam) berisi data contoh tanpa login. Hanya tersedia bila DEMO_MODE=true, selain itu 404. Bila slot penuh, akun demo tertua dihapus.
 // @Tags         Authentication
 // @Produce      json
 // @Param        tz   query     string  false  "Zona waktu IANA untuk tanggal data contoh (default UTC)"
@@ -52,7 +51,7 @@ func (s *Server) demoClientKey(clientIP string) string {
 // @Failure      400  {object}  map[string]string  "Zona waktu tidak valid"
 // @Failure      429  {object}  map[string]string  "Batas akun demo per IP atau rate limit tercapai"
 // @Failure      500  {object}  map[string]string  "Internal server error"
-// @Failure      503  {object}  map[string]string  "Akun demo aktif sudah penuh"
+// @Failure      503  {object}  map[string]string  "Server sedang sibuk membuat akun demo lain"
 // @Router       /users/demo [post]
 func (s *Server) createDemoAccount(ctx *gin.Context) {
 	location, err := userLocation(ctx)
@@ -73,7 +72,25 @@ func (s *Server) createDemoAccount(ctx *gin.Context) {
 		maxPerIP = defaultDemoMaxAccountsPerIP
 	}
 
-	user, err := s.store.CreateDemoAccount(ctx.Request.Context(), db.CreateDemoAccountParams{
+	// Pembuatan akun demo diserialkan oleh lock di database. Tanpa antrean di
+	// sini, setiap request yang menunggu lock memegang satu koneksi pool, dan
+	// ledakan request demo bisa menghabiskan pool untuk semua pengguna.
+	wait := time.NewTimer(s.demoQueueWait)
+	defer wait.Stop()
+	select {
+	case s.demoSlot <- struct{}{}:
+		defer func() { <-s.demoSlot }()
+	case <-wait.C:
+		ctx.Header("Retry-After", "5")
+		ctx.JSON(http.StatusServiceUnavailable, util.ErrorResponse(errors.New("server sedang sibuk menyiapkan akun demo, coba lagi sebentar lagi")))
+		return
+	case <-ctx.Request.Context().Done():
+		return
+	}
+	createCtx, cancel := context.WithTimeout(ctx.Request.Context(), demoCreateTimeout)
+	defer cancel()
+
+	user, err := s.store.CreateDemoAccount(createCtx, db.CreateDemoAccountParams{
 		ClientKey:    s.demoClientKey(ctx.ClientIP()),
 		Location:     location,
 		Now:          now,
@@ -85,11 +102,8 @@ func (s *Server) createDemoAccount(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, db.ErrDemoClientLimit):
 			ctx.JSON(http.StatusTooManyRequests, util.ErrorResponse(errors.New("batas akun demo untuk jaringan ini sudah tercapai, coba lagi besok")))
-		case errors.Is(err, db.ErrDemoCapacity):
-			ctx.JSON(http.StatusServiceUnavailable, util.ErrorResponse(errors.New("akun demo sedang penuh, coba lagi nanti")))
 		default:
-			log.Printf("failed to create demo account: %v", err)
-			ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("gagal membuat akun demo")))
+			serverError(ctx, fmt.Errorf("create demo account: %w", err))
 		}
 		return
 	}
@@ -97,8 +111,7 @@ func (s *Server) createDemoAccount(ctx *gin.Context) {
 	// Dikurangi satu detik agar token tidak pernah hidup lebih lama dari akunnya.
 	accessToken, err := s.tokenMaker.CreateToken(user.ID, RoleUser, time.Until(expiresAt)-time.Second)
 	if err != nil {
-		log.Printf("failed to create demo token: %v", err)
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(errors.New("gagal membuat sesi demo")))
+		serverError(ctx, fmt.Errorf("create demo token: %w", err))
 		return
 	}
 

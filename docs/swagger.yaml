@@ -74,6 +74,9 @@ definitions:
       transaction_date:
         type: string
       type:
+        enum:
+        - INCOME
+        - EXPENSE
         type: string
     required:
     - amount
@@ -129,6 +132,22 @@ definitions:
           $ref: '#/definitions/api.adminUserResponse'
         type: array
     type: object
+  api.quotaResponse:
+    properties:
+      categories:
+        $ref: '#/definitions/api.quotaUsage'
+      demo:
+        type: boolean
+      transactions:
+        $ref: '#/definitions/api.quotaUsage'
+    type: object
+  api.quotaUsage:
+    properties:
+      limit:
+        type: integer
+      used:
+        type: integer
+    type: object
   api.totalBalanceResponse:
     properties:
       current_balance:
@@ -181,6 +200,9 @@ definitions:
       transaction_date:
         type: string
       type:
+        enum:
+        - INCOME
+        - EXPENSE
         type: string
     type: object
   api.updateUserRequest:
@@ -548,6 +570,12 @@ paths:
             type: object
         "401":
           description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Kuota kategori akun sudah tercapai
           schema:
             additionalProperties:
               type: string
@@ -1002,6 +1030,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "403":
+          description: Kuota transaksi akun sudah tercapai
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "409":
           description: Transaction already exists
           schema:
@@ -1286,10 +1320,39 @@ paths:
       summary: Update user profile
       tags:
       - User
+  /user/quota:
+    get:
+      description: Pemakaian dan batas transaksi serta kategori akun ini. Data yang
+        sudah dihapus ikut dihitung.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.quotaResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get account quota
+      tags:
+      - User
   /users/demo:
     post:
       description: Membuat akun sementara (24 jam) berisi data contoh tanpa login.
-        Hanya tersedia bila DEMO_MODE=true, selain itu 404.
+        Hanya tersedia bila DEMO_MODE=true, selain itu 404. Bila slot penuh, akun
+        demo tertua dihapus.
       parameters:
       - description: Zona waktu IANA untuk tanggal data contoh (default UTC)
         in: query
@@ -1321,7 +1384,7 @@ paths:
               type: string
             type: object
         "503":
-          description: Akun demo aktif sudah penuh
+          description: Server sedang sibuk membuat akun demo lain
           schema:
             additionalProperties:
               type: string

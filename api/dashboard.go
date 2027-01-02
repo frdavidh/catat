@@ -138,7 +138,7 @@ func (s *Server) getDashboard(ctx *gin.Context) {
 		TransactionDate_2: period.end,
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -175,7 +175,7 @@ func (s *Server) getTotalBalance(ctx *gin.Context) {
 
 	balance, err := s.store.GetTotalBalance(ctx, authPayload.UserID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -225,7 +225,7 @@ func (s *Server) getExpenseByCategory(ctx *gin.Context) {
 		TransactionDate_2: period.end,
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -287,7 +287,7 @@ func (s *Server) getDailyExpenseTrend(ctx *gin.Context) {
 		Timezone:          period.location.String(),
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 

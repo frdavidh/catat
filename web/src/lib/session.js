@@ -21,6 +21,12 @@ export function jwtExpiry(token) {
   return Number.isFinite(exp) ? exp * 1000 : null
 }
 
+// Akun demo bisa hilang sebelum masanya habis bila slot demo penuh.
+export const expiredNotice = (session) =>
+  session?.demo
+    ? 'Akun demo ini sudah berakhir. Buat akun demo baru untuk mencoba lagi.'
+    : 'Sesi berakhir. Silakan masuk lagi.'
+
 export const isAdminToken = (token) => String(jwtClaims(token).role).toUpperCase() === 'ADMIN'
 
 export function createSession({ storage, tabStorage, now = () => Date.now() }) {

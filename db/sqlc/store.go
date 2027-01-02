@@ -10,6 +10,8 @@ import (
 type Store interface {
 	Querier
 	CreateDefaultCategories(ctx context.Context, userID int64) error
+	CreateTransactionWithinQuota(ctx context.Context, arg CreateTransactionParams, quota Quota) (CreateTransactionRow, error)
+	CreateCategoryWithinQuota(ctx context.Context, arg CreateCategoryParams, quota Quota) (CreateCategoryRow, error)
 	CreateDemoAccount(ctx context.Context, arg CreateDemoAccountParams) (CreateUserRow, error)
 	PurgeExpiredDemoAccounts(ctx context.Context, now time.Time) (int64, error)
 }

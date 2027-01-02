@@ -61,6 +61,7 @@ func categoryResponseFromParts(id, userID int64, name, catType string, icon pgty
 // @Success      201      {object}  categoryResponse
 // @Failure      400      {object}  map[string]string  "Bad request"
 // @Failure      401      {object}  map[string]string  "Unauthorized"
+// @Failure      403      {object}  map[string]string  "Kuota kategori akun sudah tercapai"
 // @Failure      409      {object}  map[string]string  "Category already exists"
 // @Failure      500      {object}  map[string]string  "Internal server error"
 // @Router       /categories [post]
@@ -85,6 +86,10 @@ func (s *Server) createCategory(ctx *gin.Context) {
 		return
 	}
 
+	if !checkText(ctx, "nama kategori", req.Name, maxNameLength) || !checkText(ctx, "ikon", req.IconURL, maxURLLength) {
+		return
+	}
+
 	catType := req.Type
 	if catType == "" {
 		catType = "EXPENSE"
@@ -97,8 +102,17 @@ func (s *Server) createCategory(ctx *gin.Context) {
 		IconUrl: pgtype.Text{String: req.IconURL, Valid: req.IconURL != ""},
 	}
 
-	category, err := s.store.CreateCategory(ctx, arg)
+	category, err := s.store.CreateCategoryWithinQuota(ctx, arg, categoryQuota)
 	if err != nil {
+		var quotaErr *db.QuotaError
+		if errors.As(err, &quotaErr) {
+			quotaExceeded(ctx, "kategori", quotaErr)
+			return
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			accountGone(ctx)
+			return
+		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {
 			switch pgErr.Code {
@@ -107,7 +121,7 @@ func (s *Server) createCategory(ctx *gin.Context) {
 				return
 			}
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -152,7 +166,7 @@ func (s *Server) getCategory(ctx *gin.Context) {
 			ctx.JSON(http.StatusOK, []categoryResponse{})
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -204,7 +218,7 @@ func (s *Server) getCategoryByID(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(err))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -259,6 +273,9 @@ func (s *Server) updateCategory(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, util.ErrorResponse(err))
 		return
 	}
+	if !checkText(ctx, "nama kategori", req.Name, maxNameLength) || !checkText(ctx, "ikon", req.IconURL, maxURLLength) {
+		return
+	}
 
 	existingCategory, err := s.store.GetCategory(ctx, categoryID)
 	if err != nil {
@@ -266,7 +283,7 @@ func (s *Server) updateCategory(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("category not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -298,7 +315,7 @@ func (s *Server) updateCategory(ctx *gin.Context) {
 				return
 			}
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -348,7 +365,7 @@ func (s *Server) deleteCategory(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, util.ErrorResponse(errors.New("category not found")))
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 
@@ -365,7 +382,7 @@ func (s *Server) deleteCategory(ctx *gin.Context) {
 	err = s.store.DeleteCategory(ctx, arg)
 	if err != nil {
 
-		ctx.JSON(http.StatusInternalServerError, util.ErrorResponse(err))
+		serverError(ctx, err)
 		return
 	}
 

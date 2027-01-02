@@ -29,6 +29,8 @@ func serveDemoRequest(t *testing.T, server *Server, remoteAddr string, headers m
 	return recorder
 }
 
+func demoConfig(config *util.Config) { config.DemoMode = true }
+
 func TestDemoEndpointDisabledByDefault(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -48,7 +50,6 @@ func TestCreateDemoAccountAPI(t *testing.T) {
 	}{
 		{name: "OK", status: http.StatusCreated},
 		{name: "ClientLimit", err: db.ErrDemoClientLimit, status: http.StatusTooManyRequests},
-		{name: "Capacity", err: db.ErrDemoCapacity, status: http.StatusServiceUnavailable},
 		{name: "InternalError", err: sql.ErrConnDone, status: http.StatusInternalServerError},
 	}
 

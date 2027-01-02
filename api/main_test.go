@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	mockdb "github.com/franklindh/catat/db/mock"
 	db "github.com/franklindh/catat/db/sqlc"
 	"github.com/franklindh/catat/util"
 	"github.com/gin-gonic/gin"
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,6 +24,12 @@ func newConfiguredTestServer(t *testing.T, store db.Store, configure func(*util.
 		FrontendURL:         "http://localhost:3000",
 	}
 	configure(&config)
+
+	// Akun pemilik token dianggap masih ada. Ekspektasi yang dipasang tes lebih
+	// dulu tetap didahulukan oleh gomock.
+	if mock, ok := store.(*mockdb.MockStore); ok {
+		mock.EXPECT().UserExists(gomock.Any(), gomock.Any()).AnyTimes().Return(true, nil)
+	}
 
 	server, err := NewServer(config, store)
 	require.NoError(t, err)

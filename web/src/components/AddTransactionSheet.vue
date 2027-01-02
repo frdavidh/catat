@@ -1,10 +1,12 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, state } from '../client.js'
+import { DESCRIPTION_MAX } from '../lib/limits.js'
 import { categoryOptions, createPayload, emptyForm, validateForm } from '../lib/transaction.js'
 import AmountInput from './AmountInput.vue'
 import AppIcon from './AppIcon.vue'
 import BaseDialog from './BaseDialog.vue'
+import CharCount from './CharCount.vue'
 import CategoryIcon from './CategoryIcon.vue'
 import CategorySheet from './CategorySheet.vue'
 import TypeToggle from './TypeToggle.vue'
@@ -106,11 +108,12 @@ onMounted(loadCategories)
         </div>
       </fieldset>
 
-      <label class="field">
-        <span>Deskripsi (opsional)</span>
-        <input v-model="form.description" class="input" maxlength="500" autocomplete="off"
-          placeholder="Tambahkan catatan..." />
-      </label>
+      <div class="field">
+        <label for="add-description">Deskripsi (opsional)</label>
+        <input id="add-description" v-model="form.description" class="input" :maxlength="DESCRIPTION_MAX" autocomplete="off"
+          placeholder="Tambahkan catatan..." aria-describedby="add-description-count" />
+        <CharCount id="add-description-count" :value="form.description" :max="DESCRIPTION_MAX" />
+      </div>
 
       <label class="field">
         <span>Tanggal</span>

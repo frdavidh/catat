@@ -49,3 +49,11 @@ WHERE
     name ILIKE '%' || $1 || '%'
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);
+
+-- name: LockUser :one
+-- Menyerialkan pembuatan data per akun selama pengecekan kuota. NO KEY UPDATE
+-- tidak menghalangi foreign key yang merujuk baris ini.
+SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE;

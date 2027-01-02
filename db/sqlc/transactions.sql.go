@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countTransactionRows = `-- name: CountTransactionRows :one
+SELECT COUNT(*) FROM transactions WHERE user_id = $1
+`
+
+// Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+func (q *Queries) CountTransactionRows(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countTransactionRows, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO transactions (
     user_id, category_id, amount, description, transaction_date, type

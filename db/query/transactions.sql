@@ -48,3 +48,7 @@ WHERE user_id = $1
   AND type = 'EXPENSE' 
   AND transaction_date BETWEEN $2 AND $3
   AND deleted_at IS NULL;
+
+-- name: CountTransactionRows :one
+-- Baris yang sudah soft delete ikut dihitung karena tetap memakai ruang.
+SELECT COUNT(*) FROM transactions WHERE user_id = $1;

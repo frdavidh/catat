@@ -6,15 +6,20 @@ export class ApiError extends Error {
   }
 }
 
+const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1) + '.'
+
 // Pesan server sebagian berbahasa Inggris, jadi diterjemahkan berdasarkan status.
 export function errorMessage(status, data) {
   if (status === 429 && data?.retry_after) {
     return `Terlalu banyak permintaan. Coba lagi dalam ${data.retry_after} detik.`
   }
+  // Pesan ber-code (isian dan kuota) sudah berbahasa Indonesia.
+  if (data?.code && data.error) return sentence(data.error)
   // Batas akun demo: server sudah mengirim pesan berbahasa Indonesia.
-  if ((status === 429 || status === 503) && data?.error) {
-    return data.error.charAt(0).toUpperCase() + data.error.slice(1) + '.'
-  }
+  if ((status === 429 || status === 503) && data?.error) return sentence(data.error)
+  // 413 dan 429 tanpa isi berasal dari Nginx.
+  if (status === 413) return 'Isian terlalu besar untuk dikirim.'
+  if (status === 429) return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'
   if (status === 400 && data?.error === 'invalid category_id') {
     return 'Kategori tidak bisa dipakai. Pilih kategori lain.'
   }
@@ -81,6 +86,7 @@ export function createApi({ baseUrl, session, fetch, onUnauthorized, timeZone = 
     createDemo: () => request('POST', '/users/demo', { auth: false, query: zoned() }),
 
     user: () => request('GET', '/user'),
+    quota: () => request('GET', '/user/quota'),
 
     balance: () => request('GET', '/dashboard/balance'),
     summary: (range) => request('GET', '/dashboard', { query: zoned(range) }),

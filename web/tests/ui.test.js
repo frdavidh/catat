@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { createApi, errorMessage } from '../src/lib/api.js'
 import { pieSegments } from '../src/lib/chart.js'
 import { compactRupiah, greeting, groupAmount, longDayLabel, periodRange, shortDayLabel, toDateInput } from '../src/lib/format.js'
+import { DESCRIPTION_MAX, NAME_MAX } from '../src/lib/limits.js'
 import { countAll, loadPages } from '../src/lib/pagination.js'
-import { isAdminToken } from '../src/lib/session.js'
+import { expiredNotice, isAdminToken } from '../src/lib/session.js'
 import { categoryName, groupByDay, transactionTitle, validateForm, emptyForm } from '../src/lib/transaction.js'
 
 const rows = (from, count) => Array.from({ length: count }, (_, i) => ({ id: from + i }))
@@ -94,4 +97,58 @@ test('role admin dibaca dari token', () => {
   assert.equal(isAdminToken(token('ADMIN')), true)
   assert.equal(isAdminToken(token('USER')), false)
   assert.equal(isAdminToken('rusak'), false)
+})
+
+test('pesan server ber-code ditampilkan apa adanya', () => {
+  assert.equal(
+    errorMessage(403, { error: 'batas 300 transaksi untuk akun demo sudah tercapai', code: 'quota_exceeded' }),
+    'Batas 300 transaksi untuk akun demo sudah tercapai.',
+  )
+  assert.equal(
+    errorMessage(400, { error: 'deskripsi paling banyak 500 karakter', code: 'invalid_input' }),
+    'Deskripsi paling banyak 500 karakter.',
+  )
+  // Tanpa code, pesan server berbahasa Inggris tidak ditampilkan.
+  assert.equal(errorMessage(400, { error: 'Key: x' }), 'Data tidak valid. Periksa kembali isian.')
+  assert.equal(errorMessage(403, { error: 'permission denied' }), 'Anda tidak punya akses.')
+  assert.equal(errorMessage(500, { error: 'terjadi kesalahan di server' }), 'Terjadi kesalahan di server. Coba lagi nanti.')
+})
+
+test('penolakan dari Nginx tanpa isi JSON tetap punya pesan jelas', () => {
+  assert.equal(errorMessage(413, null), 'Isian terlalu besar untuk dikirim.')
+  assert.equal(errorMessage(429, null), 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.')
+})
+
+test('quota mengambil pemakaian akun', async () => {
+  const calls = []
+  const api = createApi({
+    baseUrl: '/api',
+    session: { token: () => 't', expire() {} },
+    fetch: async (url) => {
+      calls.push(url)
+      return { ok: true, status: 200, json: async () => ({ demo: true }) }
+    },
+    onUnauthorized() {},
+  })
+  assert.deepEqual(await api.quota(), { demo: true })
+  assert.deepEqual(calls, ['/api/user/quota'])
+})
+
+test('pesan sesi berakhir membedakan akun demo', () => {
+  assert.match(expiredNotice({ demo: true }), /Akun demo/)
+  assert.equal(expiredNotice({ demo: false }), 'Sesi berakhir. Silakan masuk lagi.')
+  assert.equal(expiredNotice(), 'Sesi berakhir. Silakan masuk lagi.')
+})
+
+test('nominal lebih dari 15 digit disebut batasnya', () => {
+  const form = { type: 'EXPENSE', categoryId: '', date: '2027-01-01', description: '' }
+  assert.equal(validateForm({ ...form, amount: '1.000.000.000.000.000' }).amount, 'Nominal paling banyak 15 digit.')
+  assert.equal(validateForm({ ...form, amount: '999.999.999.999.999' }).amount, undefined)
+  assert.match(validateForm({ ...form, amount: '0' }).amount, /lebih dari 0/)
+})
+
+test('batas isian sama dengan server', () => {
+  const server = readFileSync(new URL('../../api/limits.go', import.meta.url), 'utf8')
+  assert.equal(Number(server.match(/maxDescriptionLength = (\d+)/)[1]), DESCRIPTION_MAX)
+  assert.equal(Number(server.match(/maxNameLength\s+= (\d+)/)[1]), NAME_MAX)
 })

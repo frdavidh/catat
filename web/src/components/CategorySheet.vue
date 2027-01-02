@@ -3,8 +3,10 @@ import { computed, nextTick, ref } from 'vue'
 import { api } from '../client.js'
 import { categoryUpdatePayload } from '../lib/category.js'
 import { categoryIcons, defaultIcon, ICON_KEYS } from '../lib/categoryIcons.js'
+import { NAME_MAX } from '../lib/limits.js'
 import AppIcon from './AppIcon.vue'
 import BaseDialog from './BaseDialog.vue'
+import CharCount from './CharCount.vue'
 import CategoryIcon from './CategoryIcon.vue'
 import TypeToggle from './TypeToggle.vue'
 
@@ -91,11 +93,13 @@ async function askRemove(value) {
     <form v-else class="fields" novalidate @submit.prevent="save">
       <TypeToggle v-if="!category" :model-value="type" @update:model-value="changeType" />
 
-      <label class="field">
-        <span>Nama Kategori</span>
-        <input v-model="name" class="input" maxlength="255" autocomplete="off"
-          placeholder="Contoh: Makanan, Transport, Gaji..." :aria-invalid="Boolean(nameError)" />
-      </label>
+      <div class="field">
+        <label for="category-name">Nama Kategori</label>
+        <input id="category-name" v-model="name" class="input" :maxlength="NAME_MAX" autocomplete="off"
+          placeholder="Contoh: Makanan, Transport, Gaji..." :aria-invalid="Boolean(nameError)"
+          aria-describedby="category-name-count" />
+        <CharCount id="category-name-count" :value="name" :max="NAME_MAX" />
+      </div>
       <p v-if="nameError" class="field-error">{{ nameError }}</p>
 
       <fieldset class="field">

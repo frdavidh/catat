@@ -9,6 +9,16 @@ import { savedTheme, saveTheme } from '../lib/theme.js'
 
 const router = useRouter()
 const counts = ref(null)
+const quota = ref(null)
+const number = new Intl.NumberFormat('id-ID')
+const limits = computed(() =>
+  quota.value
+    ? [
+        { label: 'Transaksi', ...quota.value.transactions },
+        { label: 'Kategori', ...quota.value.categories },
+      ]
+    : [],
+)
 const error = ref('')
 const theme = ref(savedTheme())
 const confirming = ref(false)
@@ -19,12 +29,14 @@ const initial = computed(() => (state.user?.name || 'U').charAt(0).toUpperCase()
 async function load() {
   error.value = ''
   try {
-    const [transactions, expense, income] = await Promise.all([
+    const [transactions, expense, income, usage] = await Promise.all([
       countAll(api.transactions),
       api.categories('EXPENSE'),
       api.categories('INCOME'),
+      api.quota(),
       loadUser(),
     ])
+    quota.value = usage
     counts.value = {
       transactions: transactions.more ? `${transactions.count}+` : transactions.count,
       categories: expense.length + income.length,
@@ -87,6 +99,24 @@ watch(() => state.version, load)
         <dt>Kategori</dt>
       </div>
     </dl>
+
+    <section v-if="quota" class="quota slide-up" aria-labelledby="quota-title">
+      <h2 id="quota-title" class="section-title">Batas Akun</h2>
+      <div class="card">
+        <dl>
+          <div v-for="item in limits" :key="item.label" class="quota-row">
+            <dt class="body-text small">{{ item.label }}</dt>
+            <dd class="small" :class="item.used >= item.limit ? 'field-error' : 'muted'">
+              {{ number.format(item.used) }} dari {{ number.format(item.limit) }}
+              <template v-if="item.used >= item.limit">(penuh)</template>
+            </dd>
+          </div>
+        </dl>
+        <p class="subtle tiny">
+          Yang sudah dihapus ikut dihitung.<template v-if="quota.demo"> Batas akun demo lebih kecil.</template>
+        </p>
+      </div>
+    </section>
 
     <RouterLink v-if="isAdmin" to="/admin" class="card admin-link slide-up">
       <span class="badge-icon soft large is-income"><AppIcon name="shield" :size="24" /></span>

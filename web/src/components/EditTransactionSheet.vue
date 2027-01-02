@@ -8,9 +8,11 @@ import {
   updatePayload,
   validateForm,
 } from '../lib/transaction.js'
+import { DESCRIPTION_MAX } from '../lib/limits.js'
 import AmountInput from './AmountInput.vue'
 import AppIcon from './AppIcon.vue'
 import BaseDialog from './BaseDialog.vue'
+import CharCount from './CharCount.vue'
 import TypeToggle from './TypeToggle.vue'
 
 const props = defineProps({
@@ -89,11 +91,12 @@ async function askRemove(value) {
       <TypeToggle :model-value="form.type" @update:model-value="changeType" />
       <AmountInput v-model="form.amount" :error="errors.amount" />
 
-      <label class="field">
-        <span>Deskripsi</span>
-        <input v-model="form.description" class="input" maxlength="500" autocomplete="off"
-          placeholder="Tambahkan catatan..." />
-      </label>
+      <div class="field">
+        <label for="edit-description">Deskripsi</label>
+        <input id="edit-description" v-model="form.description" class="input" :maxlength="DESCRIPTION_MAX" autocomplete="off"
+          placeholder="Tambahkan catatan..." aria-describedby="edit-description-count" />
+        <CharCount id="edit-description-count" :value="form.description" :max="DESCRIPTION_MAX" />
+      </div>
 
       <label class="field">
         <span>Kategori</span>
